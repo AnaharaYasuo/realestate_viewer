@@ -1425,6 +1425,136 @@ export default function PickupFiltersPage() {
                 </div>
               </div>
 
+              {/* Category-Specific Extended Numeric Thresholds (Issue #34 / Crawler #2584) */}
+              {(() => {
+                type ExtKey =
+                  | 'max_units'
+                  | 'min_area_per_unit_m2'
+                  | 'max_area_per_unit_m2'
+                  | 'min_gross_yield_pct'
+                  | 'max_gross_yield_pct'
+                  | 'max_building_age_years'
+                  | 'min_area_m2'
+                  | 'max_area_m2'
+                  | 'min_land_area_m2'
+                  | 'max_land_area_m2'
+                  | 'max_monthly_fixed_cost_yen'
+                  | 'min_maguchi_m';
+                const ALL_EXT_META: Record<
+                  ExtKey,
+                  { label: string; unit: string; step: number; min: number; max: number }
+                > = {
+                  max_units: { label: '最大総戸数 (max_units)', unit: '室', step: 1, min: 1, max: 500 },
+                  min_area_per_unit_m2: { label: '1戸あたり面積下限', unit: '㎡/戸', step: 1, min: 1, max: 500 },
+                  max_area_per_unit_m2: { label: '1戸あたり面積上限', unit: '㎡/戸', step: 1, min: 1, max: 500 },
+                  min_gross_yield_pct: { label: '表面利回り下限', unit: '%', step: 0.5, min: 0.1, max: 100 },
+                  max_gross_yield_pct: { label: '表面利回り上限', unit: '%', step: 0.5, min: 0.1, max: 100 },
+                  max_building_age_years: { label: '築年数上限', unit: '年', step: 1, min: 1, max: 120 },
+                  min_area_m2: { label: '専有/建物面積下限', unit: '㎡', step: 5, min: 1, max: 50000 },
+                  max_area_m2: { label: '専有/建物面積上限', unit: '㎡', step: 5, min: 1, max: 50000 },
+                  min_land_area_m2: { label: '土地面積下限', unit: '㎡', step: 10, min: 1, max: 50000 },
+                  max_land_area_m2: { label: '土地面積上限', unit: '㎡', step: 10, min: 1, max: 50000 },
+                  max_monthly_fixed_cost_yen: { label: '管理費＋修繕積立金上限', unit: '円/月', step: 1000, min: 1000, max: 500000 },
+                  min_maguchi_m: { label: '間口下限 (min_maguchi_m)', unit: 'm', step: 0.5, min: 0.5, max: 100 },
+                };
+                const BY_CATEGORY: Record<FilterCategoryKey, ExtKey[]> = {
+                  invest_apartment: [
+                    'max_units',
+                    'min_area_per_unit_m2',
+                    'max_area_per_unit_m2',
+                    'min_gross_yield_pct',
+                    'max_gross_yield_pct',
+                    'max_building_age_years',
+                    'min_area_m2',
+                    'max_area_m2',
+                    'min_land_area_m2',
+                    'max_land_area_m2',
+                  ],
+                  invest_kodate: [
+                    'min_gross_yield_pct',
+                    'max_gross_yield_pct',
+                    'max_building_age_years',
+                    'min_area_m2',
+                    'max_area_m2',
+                    'min_land_area_m2',
+                    'max_land_area_m2',
+                  ],
+                  mansion: [
+                    'min_area_m2',
+                    'max_area_m2',
+                    'max_monthly_fixed_cost_yen',
+                    'max_building_age_years',
+                  ],
+                  kodate: [
+                    'min_land_area_m2',
+                    'max_land_area_m2',
+                    'min_area_m2',
+                    'max_area_m2',
+                    'max_building_age_years',
+                  ],
+                  tochi: ['min_land_area_m2', 'max_land_area_m2', 'min_maguchi_m'],
+                };
+                const keys = BY_CATEGORY[activeCategory];
+                return (
+                  <div className="pt-2 border-t border-[#E5E7EB] space-y-2">
+                    <div className="text-[10px] font-bold text-[#374151]">
+                      種別ごとの詳細数値しきい値（任意・未指定は制限なし）
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {keys.map((k) => {
+                        const meta = ALL_EXT_META[k];
+                        const curVal = activeCatConfig[k] ?? null;
+                        const defVal = activeCatDefault[k] ?? null;
+                        const isDiff = curVal !== defVal;
+                        return (
+                          <label key={k} className="space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-medium text-[#4B5563] truncate">
+                                {meta.label}
+                              </span>
+                              {isDiff && (
+                                <span className="text-[8px] font-bold text-[#92400E] shrink-0 font-mono">
+                                  既定:{defVal ?? 'なし'}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`h-8 px-2.5 rounded-[5px] border flex items-center justify-between gap-1.5 ${
+                                isDiff
+                                  ? 'bg-[#FEF3C7] border-[#92400E]'
+                                  : 'bg-[#F9FAFB] border-[#D1D5DB]'
+                              }`}
+                            >
+                              <input
+                                type="number"
+                                min={meta.min}
+                                max={meta.max}
+                                step={meta.step}
+                                placeholder="指定なし"
+                                value={curVal ?? ''}
+                                onChange={(e) =>
+                                  updateCategoryField(
+                                    activeCategory,
+                                    k,
+                                    e.target.value === '' ? null : Number(e.target.value)
+                                  )
+                                }
+                                className={`w-full bg-transparent text-[11px] font-bold font-mono tabular-nums focus:outline-none placeholder:font-sans placeholder:font-normal placeholder:text-[#6B7280] ${
+                                  isDiff ? 'text-[#92400E]' : 'text-[#111827]'
+                                }`}
+                              />
+                              <span className="text-[9px] text-[#6B7280] shrink-0">
+                                {meta.unit}
+                              </span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* require_units_known toggle */}
               <button
                 type="button"
