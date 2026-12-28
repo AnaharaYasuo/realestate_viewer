@@ -148,7 +148,8 @@ textarea:focus-visible,
 @media (forced-colors: active) {
   .es-card,
   .es-target,
-  .es-badge {
+  .es-badge,
+  .es-loading-card {
     border: 1px solid CanvasText;
   }
   a:focus-visible,
@@ -160,6 +161,24 @@ textarea:focus-visible,
     outline: 3px solid Highlight;
     box-shadow: none;
   }
+}
+
+/* Global blocking loading spinner (opt-in motion per prefers-reduced-motion) */
+@keyframes es-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.es-loading-spinner {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: es-spin 0.85s linear infinite;
+  }
+}
+
+[inert] {
+  cursor: wait;
+  user-select: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

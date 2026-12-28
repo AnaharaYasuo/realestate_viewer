@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T14:26:00Z",
-  "last_change_summary": "Issue #31: Redesigned /settings (08/08b/08m/08bm), separated /settings/financing (08c/08cm), added /settings/filters dual-range slider (12/12m), /settings/admin (13/13m), /settings/valuation (14/14m), and missing Mobile/Desktop screens (05m/06m/07d).",
+  "last_synced_at": "2026-12-28T15:09:49Z",
+  "last_change_summary": "Issue #36: Added Desktop (15) and Mobile (15m) global blocking loading overlay wireframes (DADS v2.18.5 spinner + status label + inert background interaction lock).",
   "screens": [
     { "id": "node_5964822641581719026", "title": "EstateScope — Daily Feed (Public / Member)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
     { "id": "node_11069223841492453516", "title": "EstateScope — Daily Feed (Owner)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
@@ -28,6 +28,8 @@
     { "id": "node_8577275435533416246", "title": "13_Desktop_システム・管理者設定 (/settings/admin)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/admin" },
     { "id": "node_4999791471301236114", "title": "13m_Mobile_システム・管理者設定 (/settings/admin)", "device": "MOBILE", "size": "390x884", "route": "/settings/admin" },
     { "id": "node_5956202451227966212", "title": "14_Desktop_査定・DCF・ML計算モデル設定 (/settings/valuation)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/valuation" },
-    { "id": "node_8898559302735146680", "title": "14m_Mobile_査定・DCF・ML計算モデル設定 (/settings/valuation)", "device": "MOBILE", "size": "390x884", "route": "/settings/valuation" }
+    { "id": "node_8898559302735146680", "title": "14m_Mobile_査定・DCF・ML計算モデル設定 (/settings/valuation)", "device": "MOBILE", "size": "390x884", "route": "/settings/valuation" },
+    { "id": "node_16202363198124470731", "title": "15_Desktop_API通信中ブロッキングローディング状態", "device": "DESKTOP", "size": "1440x1024", "route": "/*" },
+    { "id": "node_11080516165174999518", "title": "15m_Mobile_API通信中ブロッキングローディング状態", "device": "MOBILE", "size": "390x884", "route": "/*" }
   ]
 }
