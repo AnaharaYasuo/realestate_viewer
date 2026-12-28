@@ -296,6 +296,24 @@ export const MOCK_VIEWER_PROPERTIES: ViewerPropertyItem[] = [
     latestPriceDropMan: null,
     isPublished: true,
     delistedAt: null,
+    isDailyPick: true,
+    slackNotifiedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    recommendationReason: 'P10下限比割安・高積算一棟アパート',
+    aiReport: {
+      summary: '練馬区光が丘の駅徒歩7分・満室稼働8室アパート。P10保守理論価格を下回る割安水準。',
+      areaEvaluation: '練馬区は都心アクセスと住環境の両立で単身〜DINKS層の賃貸需要が安定。',
+      stationEvaluation: '西武池袋線練馬駅（乗降約12.5万人/日）徒歩7分で流動性が高い。',
+      hazardEvaluation: '台地エリアで浸水想定リスクは軽微。地盤・接道条件も良好。',
+      propertySpecEvaluation: '築20年鉄骨造8室、積算比率88.6%で金融機関評価が出やすいスペック。',
+      mansionMarketEvaluation: '',
+      highestAndBestUse: '10年保有してインカム回収後、土地値水準を活かした出口戦略が有効。',
+      positivePoints:
+        '・西武池袋線練馬駅徒歩7分の強い賃貸需要\n・P10保守下限比8.9%割安かつ積算比率88.6%\n・全8室満室稼働で初期キャッシュフローが安定',
+      negativePoints:
+        '・築20年のため外壁塗装・屋上防水の直近修繕履歴を確認\n・レントロール原契約日と募集時AD水準を仲介へ確認',
+      danchouComment:
+        '「表面7.5%と積算88%だけで飛びつくな。練馬徒歩7分で満室なら、原契約日と直近の外壁修繕履歴を穴が開くほど確認し、6,850万指値で確実に仕留めろ。」',
+    },
     qualificationTier: 'exact_pass',
     targetBidPriceMan: 6850,
     targetBidDiscountPct: -2.1,
@@ -310,7 +328,7 @@ export const MOCK_VIEWER_PROPERTIES: ViewerPropertyItem[] = [
       landSekisanRatioPct: 62.4,
       annualCfMan: 125,
       dscr: 1.42,
-      investmentRating: 'AAA',
+      investmentRating: 'S',
     },
     riskFlags: {
       isUnbuildable: false,
@@ -358,6 +376,24 @@ export const MOCK_VIEWER_PROPERTIES: ViewerPropertyItem[] = [
     daysOnMarket: 28,
     priceDropCount: 1,
     latestPriceDropMan: -400,
+    isDailyPick: true,
+    slackNotifiedAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+    recommendationReason: '東横線RC・400万値下げ後の割安帯',
+    aiReport: {
+      summary: '東急東横線元住吉駅徒歩8分のRC10室。直近400万円値下げにより割安レンジへ突入。',
+      areaEvaluation: '中原区は武蔵小杉・元住吉の人口流入が続く高需要エリア。',
+      stationEvaluation: '東急東横線・目黒線利用可、乗降客数6.4万人/日で空室耐性が高い。',
+      hazardEvaluation: '多摩川・矢上川流域の浸水ハザードと1F床上高・水災特約を確認。',
+      propertySpecEvaluation: 'RC造10室で法定耐用年数残存23年。長期融資を引きやすい。',
+      mansionMarketEvaluation: '',
+      highestAndBestUse: '空室1室をバリューアップして満室化後、低利回りでの出口売却も視野。',
+      positivePoints:
+        '・東急東横線元住吉駅徒歩8分の圧倒的客付け力\n・RC造10室で融資期間を長く確保しやすい\n・400万円の値下げ直後で交渉余地あり',
+      negativePoints:
+        '・空室1室の原状回復費と募集期間を確認\n・RC築24年の屋上防水・給水ポンプ更新時期を確認',
+      danchouComment:
+        '「東横線RCで400万下げてきたのは売主が急いでいるサインだ。空室1室のリーシング条件と防水履歴を押さえて、満額競争になる前に手を挙げろ。」',
+    },
     isPublished: true,
     delistedAt: null,
     qualificationTier: 'exact_pass',
