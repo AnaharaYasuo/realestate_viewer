@@ -283,6 +283,44 @@ export function normalizeViewerProperty(
     latestPriceDropMan: toNum(raw.latestPriceDropMan),
     isPublished: raw.isPublished !== undefined ? Boolean(raw.isPublished) : true,
     delistedAt: typeof raw.delistedAt === 'string' ? raw.delistedAt : null,
+    isDailyPick: Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false),
+    slackNotifiedAt:
+      typeof raw.slackNotifiedAt === 'string'
+        ? raw.slackNotifiedAt
+        : typeof raw.slack_notified_at === 'string'
+        ? raw.slack_notified_at
+        : null,
+    recommendationReason:
+      typeof raw.recommendationReason === 'string'
+        ? raw.recommendationReason
+        : typeof raw.recommendation_reason === 'string'
+        ? raw.recommendation_reason
+        : '',
+    aiReport:
+      raw.aiReport && typeof raw.aiReport === 'object'
+        ? {
+            summary: String((raw.aiReport as Record<string, unknown>).summary ?? ''),
+            areaEvaluation: String((raw.aiReport as Record<string, unknown>).areaEvaluation ?? ''),
+            stationEvaluation: String(
+              (raw.aiReport as Record<string, unknown>).stationEvaluation ?? ''
+            ),
+            hazardEvaluation: String(
+              (raw.aiReport as Record<string, unknown>).hazardEvaluation ?? ''
+            ),
+            propertySpecEvaluation: String(
+              (raw.aiReport as Record<string, unknown>).propertySpecEvaluation ?? ''
+            ),
+            mansionMarketEvaluation: String(
+              (raw.aiReport as Record<string, unknown>).mansionMarketEvaluation ?? ''
+            ),
+            highestAndBestUse: String(
+              (raw.aiReport as Record<string, unknown>).highestAndBestUse ?? ''
+            ),
+            positivePoints: String((raw.aiReport as Record<string, unknown>).positivePoints ?? ''),
+            negativePoints: String((raw.aiReport as Record<string, unknown>).negativePoints ?? ''),
+            danchouComment: String((raw.aiReport as Record<string, unknown>).danchouComment ?? ''),
+          }
+        : null,
     isAnomaly,
     anomalyReason,
     qualificationTier: 'below_threshold',
@@ -302,8 +340,9 @@ export function normalizeViewerProperty(
       annualCfMan,
       dscr,
       investmentRating:
-        (ev.investmentRating as ViewerPropertyItem['evaluation']['investmentRating']) ??
-        inferRating(toNum(ev.totalInvestmentScore), dscr, p10DiscountPct),
+        (typeof ev.investmentRating === 'string' && ev.investmentRating.trim()
+          ? (ev.investmentRating.trim() as ViewerPropertyItem['evaluation']['investmentRating'])
+          : null) ?? inferRating(toNum(ev.totalInvestmentScore), dscr, p10DiscountPct),
     },
     riskFlags: {
       isUnbuildable,

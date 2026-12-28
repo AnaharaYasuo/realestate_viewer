@@ -28,6 +28,7 @@ import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import type { OfficialChannelId, TriageStatus } from '@/types/estatescope';
 
 const OFFICIAL_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
+  { id: 'daily_picks', label: '日次割安ピックアップ' },
   { id: 'all', label: 'すべての公開物件' },
   { id: 'p10_bargains', label: 'P10割安お宝' },
   { id: 'price_drops', label: '値下げ速報' },

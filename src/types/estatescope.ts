@@ -1,12 +1,26 @@
 export type EstateScopeRole = 'guest' | 'member' | 'owner';
 
 export type OfficialChannelId =
+  | 'daily_picks'
   | 'all'
   | 'p10_bargains'
   | 'price_drops'
   | 'kanto_core'
   | 'invest_apartment'
   | 'high_yield_vintage';
+
+export interface AiMultiFacetedReport {
+  summary: string;
+  areaEvaluation: string;
+  stationEvaluation: string;
+  hazardEvaluation: string;
+  propertySpecEvaluation: string;
+  mansionMarketEvaluation: string;
+  highestAndBestUse: string;
+  positivePoints: string;
+  negativePoints: string;
+  danchouComment: string;
+}
 
 export type FeedDensity = 'card' | 'row';
 
@@ -93,6 +107,10 @@ export interface ViewerPropertyItem {
   latestPriceDropMan: number | null;
   isPublished: boolean;
   delistedAt: string | null;
+  isDailyPick?: boolean;
+  slackNotifiedAt?: string | null;
+  recommendationReason?: string;
+  aiReport?: AiMultiFacetedReport | null;
   isAnomaly: boolean;
   anomalyReason: string | null;
   qualificationTier: QualificationTier;
@@ -109,7 +127,7 @@ export interface ViewerPropertyItem {
     landSekisanRatioPct: number | null;
     annualCfMan: number | null;
     dscr: number | null;
-    investmentRating: 'AAA' | 'AA' | 'A' | 'B' | null;
+    investmentRating: 'S' | 'AAA' | 'AA' | 'A' | 'B' | 'C' | null;
   };
   riskFlags: {
     isUnbuildable: boolean;
@@ -155,6 +173,9 @@ export interface PropertyFeedResponse {
     priceDroppedCount: number;
     nearPassCount: number;
     quarantinedAnomalyCount: number;
+    dailyPicksCount?: number;
+    todayDailyPicksCount?: number;
+    latestSlackNotifiedAt?: string | null;
   };
   syncedAt: string;
 }

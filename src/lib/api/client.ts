@@ -374,6 +374,20 @@ function applyProfileAndTriage(
   });
 
   const activeNonAnomaly = items.filter((i) => !i.isAnomaly && i.isPublished);
+  const dailyPicks = activeNonAnomaly.filter((i) => i.isDailyPick);
+  const nowJstDay = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const todayDailyPicksCount = dailyPicks.filter((i) => {
+    if (!i.slackNotifiedAt) return false;
+    const ms = Date.parse(i.slackNotifiedAt);
+    if (!Number.isFinite(ms)) return false;
+    return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10) === nowJstDay;
+  }).length;
+  const latestSlackNotifiedAt =
+    dailyPicks
+      .map((i) => i.slackNotifiedAt)
+      .filter((v): v is string => Boolean(v))
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
   return {
     items,
     nextCursor: null,
@@ -382,6 +396,9 @@ function applyProfileAndTriage(
       priceDroppedCount: activeNonAnomaly.filter((i) => i.priceDropCount > 0).length,
       nearPassCount: activeNonAnomaly.filter((i) => i.qualificationTier === 'near_pass').length,
       quarantinedAnomalyCount: items.filter((i) => i.isAnomaly).length,
+      dailyPicksCount: dailyPicks.length,
+      todayDailyPicksCount,
+      latestSlackNotifiedAt,
     },
     syncedAt: new Date().toISOString(),
   };
@@ -408,28 +425,54 @@ export class EstateScopeApiClient {
     }
 
     try {
-      const res = await fetch('/api/backend/viewer/properties?limit=200', {
-        headers: authHeaders(this.sessionToken),
-        cache: 'no-store',
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
+      const headers = authHeaders(this.sessionToken);
+      const [allRes, dailyRes] = await Promise.all([
+        fetch('/api/backend/viewer/properties?limit=200', { headers, cache: 'no-store' }),
+        fetch('/api/backend/viewer/properties?recommended_only=true&limit=100', {
+          headers,
+          cache: 'no-store',
+        }).catch(() => null),
+      ]);
+
+      if (!allRes.ok) {
+        const err = (await allRes.json().catch(() => ({}))) as { error?: string };
         return {
           feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
           usedFallbackMock: true,
           errorMessage:
             err.error ||
-            `本番 API が HTTP ${res.status} を返したためモックデータへフォールバックしました。`,
+            `本番 API が HTTP ${allRes.status} を返したためモックデータへフォールバックしました。`,
         };
       }
-      const data = (await res.json()) as {
+
+      const data = (await allRes.json()) as {
         items?: Array<Record<string, unknown>>;
         syncedAt?: string;
       };
-      const normalized = (data.items || []).map((raw, idx) =>
-        normalizeViewerProperty(raw, idx, profile, triageMap[Number(raw.id)])
-      );
-      const feed = applyProfileAndTriage(normalized, profile, triageMap);
+      const dailyData =
+        dailyRes && dailyRes.ok
+          ? ((await dailyRes.json().catch(() => ({}))) as {
+              items?: Array<Record<string, unknown>>;
+            })
+          : { items: [] };
+
+      const mergedById = new Map<number, ViewerPropertyItem>();
+      (data.items || []).forEach((raw, idx) => {
+        const item = normalizeViewerProperty(raw, idx, profile, triageMap[Number(raw.id)]);
+        mergedById.set(item.id, item);
+      });
+      (dailyData.items || []).forEach((raw, idx) => {
+        const item = normalizeViewerProperty(
+          { ...raw, isDailyPick: true },
+          idx,
+          profile,
+          triageMap[Number(raw.id)]
+        );
+        const existing = mergedById.get(item.id);
+        mergedById.set(item.id, existing ? { ...existing, ...item, isDailyPick: true } : item);
+      });
+
+      const feed = applyProfileAndTriage(Array.from(mergedById.values()), profile, triageMap);
       feed.syncedAt = data.syncedAt || feed.syncedAt;
       return { feed, usedFallbackMock: false };
     } catch {

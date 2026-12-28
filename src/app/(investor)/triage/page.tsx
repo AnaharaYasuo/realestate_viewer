@@ -43,11 +43,12 @@ const OwnerRightDiagnosisPane = dynamic(
   }
 );
 
-type PublicFeedTab = 'all' | 'new' | 'price_drops' | 'favorites';
-type OwnerFeedTab = 'unreviewed' | 'price_drops' | 'near_pass' | 'quarantined';
-type SortKey = 'p10_desc' | 'price_asc' | 'yield_desc' | 'newest';
+type PublicFeedTab = 'daily_picks' | 'all' | 'new' | 'price_drops' | 'favorites';
+type OwnerFeedTab = 'daily_picks' | 'unreviewed' | 'price_drops' | 'near_pass' | 'quarantined';
+type SortKey = 'notified_desc' | 'p10_desc' | 'price_asc' | 'yield_desc' | 'newest';
 
 const MOBILE_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
+  { id: 'daily_picks', label: '日次割安' },
   { id: 'all', label: 'すべて' },
   { id: 'p10_bargains', label: 'P10割安' },
   { id: 'price_drops', label: '値下げ速報' },
@@ -55,6 +56,50 @@ const MOBILE_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
   { id: 'invest_apartment', label: '一棟アパート' },
   { id: 'high_yield_vintage', label: '築古高利回り' },
 ];
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
+
+function toJstDateKey(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + JST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function formatJstTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms + JST_OFFSET_MS);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mi = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+function formatDailySectionLabel(dateKey: string): { label: string; isToday: boolean } {
+  const todayKey = new Date(Date.now() + JST_OFFSET_MS).toISOString().slice(0, 10);
+  const yesterdayKey = new Date(Date.now() + JST_OFFSET_MS - 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const wd = WEEKDAYS_JA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const formatted = `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} (${wd})`;
+  if (dateKey === todayKey) return { label: `本日配信 — ${formatted}`, isToday: true };
+  if (dateKey === yesterdayKey) return { label: `昨日配信 — ${formatted}`, isToday: false };
+  return { label: `${formatted} 配信`, isToday: false };
+}
+
+function splitAiBulletLines(raw: string | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\s・•\-*●⭕️⚠️]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 5);
+}
 
 function buildFactualHeadline(item: ViewerPropertyItem): string {
   const loc = item.city || item.prefecture || 'エリア確認中';
@@ -73,7 +118,21 @@ function buildFactualHeadline(item: ViewerPropertyItem): string {
 function getStrengthsAndCautions(item: ViewerPropertyItem): {
   strengths: string[];
   cautions: string[];
+  fromAiReport: boolean;
 } {
+  const aiPos = splitAiBulletLines(item.aiReport?.positivePoints);
+  const aiNeg = splitAiBulletLines(item.aiReport?.negativePoints);
+  if (aiPos.length > 0 || aiNeg.length > 0) {
+    return {
+      strengths: aiPos.length > 0 ? aiPos : ['Slack日次ピックアップ選定物件（割安水準）'],
+      cautions:
+        aiNeg.length > 0
+          ? aiNeg
+          : ['レントロールと直近の修繕積立・運営経費の実額確認を推奨'],
+      fromAiReport: true,
+    };
+  }
+
   const strengths: string[] = [];
   const cautions: string[] = [];
 
@@ -104,7 +163,7 @@ function getStrengthsAndCautions(item: ViewerPropertyItem): {
     cautions.push('レントロールと直近の修繕積立・運営経費の実額確認を推奨');
   }
 
-  return { strengths: strengths.slice(0, 3), cautions: cautions.slice(0, 3) };
+  return { strengths: strengths.slice(0, 3), cautions: cautions.slice(0, 3), fromAiReport: false };
 }
 
 function getSafeExternalHref(url: string): string | null {
@@ -139,14 +198,14 @@ function HybridDailyFeedContent() {
     triageProperty,
   } = useInvestorApp();
 
-  const [publicTab, setPublicTab] = useState<PublicFeedTab>('all');
-  const [ownerTab, setOwnerTab] = useState<OwnerFeedTab>('unreviewed');
+  const [publicTab, setPublicTab] = useState<PublicFeedTab>('daily_picks');
+  const [ownerTab, setOwnerTab] = useState<OwnerFeedTab>('daily_picks');
   const [briefingOpen, setBriefingOpen] = useState(true);
 
   // Temporary inline filters (available to all roles; Guest doesn't persist)
   const [prefFilter, setPrefFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<SortKey>('p10_desc');
+  const [sortBy, setSortBy] = useState<SortKey>('notified_desc');
 
   // Selected item for Desktop 420px Right Detail Pane & Mobile Bottom Sheet
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -157,13 +216,25 @@ function HybridDailyFeedContent() {
   const [passReason, setPassReason] = useState<PassReasonCode>('overpriced');
   const [passMemo, setPassMemo] = useState('');
 
+  // Keep Split Inbox tab aligned when switching sidebar/mobile channel
+  useEffect(() => {
+    if (activeChannel.type === 'official' && activeChannel.id === 'daily_picks') {
+      setOwnerTab('daily_picks');
+      setPublicTab('daily_picks');
+    } else {
+      setOwnerTab((prev) => (prev === 'daily_picks' ? 'unreviewed' : prev));
+      setPublicTab((prev) => (prev === 'daily_picks' ? 'all' : prev));
+    }
+  }, [activeChannel]);
+
   // Sync ?tab=favorites query param for Member Mobile Bottom Nav
   useEffect(() => {
     const t = searchParams.get('tab');
     if (!isOwner && t === 'favorites' && !isGuest) {
+      setActiveChannel({ type: 'official', id: 'all' });
       setPublicTab('favorites');
     }
-  }, [searchParams, isOwner, isGuest]);
+  }, [searchParams, isOwner, isGuest, setActiveChannel]);
 
   // Multi-portal deduplication cluster counts (by city + rounded 200万 price bucket + propertyType)
   const portalClusterCountMap = useMemo(() => {
@@ -195,6 +266,12 @@ function HybridDailyFeedContent() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
   }, [items]);
 
+  const isDailyPicksView =
+    !ownerInboxBox &&
+    ((isOwner && ownerTab === 'daily_picks') ||
+      (!isOwner && publicTab === 'daily_picks') ||
+      (activeChannel.type === 'official' && activeChannel.id === 'daily_picks'));
+
   // Filter items according to role, active channel, split tab, and temp filters
   const filteredItems = useMemo(() => {
     // 1. Role visibility baseline: Guest & Member NEVER see anomalous quarantined records
@@ -208,7 +285,9 @@ function HybridDailyFeedContent() {
         list = list.filter((i) => i.isAnomaly);
       } else {
         list = list.filter((i) => !i.isAnomaly);
-        if (ownerTab === 'unreviewed') {
+        if (ownerTab === 'daily_picks') {
+          list = list.filter((i) => i.isDailyPick);
+        } else if (ownerTab === 'unreviewed') {
           list = list.filter((i) => i.triage.status === 'unreviewed');
         } else if (ownerTab === 'price_drops') {
           list = list.filter((i) => i.priceDropCount > 0);
@@ -220,7 +299,9 @@ function HybridDailyFeedContent() {
 
     // 2. Public/Member tab filtering
     if (!isOwner) {
-      if (publicTab === 'new') {
+      if (publicTab === 'daily_picks') {
+        list = list.filter((i) => i.isDailyPick);
+      } else if (publicTab === 'new') {
         list = list.filter((i) => (i.daysOnMarket ?? 99) <= 7);
       } else if (publicTab === 'price_drops') {
         list = list.filter((i) => i.priceDropCount > 0);
@@ -256,6 +337,9 @@ function HybridDailyFeedContent() {
         }
       } else {
         switch (activeChannel.id) {
+          case 'daily_picks':
+            list = list.filter((i) => i.isDailyPick);
+            break;
           case 'p10_bargains':
             list = list.filter((i) => (i.evaluation.p10DiscountPct ?? -99) >= 5);
             break;
@@ -289,6 +373,12 @@ function HybridDailyFeedContent() {
 
     // 5. Sort
     return [...list].sort((a, b) => {
+      if (sortBy === 'notified_desc') {
+        const ta = a.slackNotifiedAt ? Date.parse(a.slackNotifiedAt) : 0;
+        const tb = b.slackNotifiedAt ? Date.parse(b.slackNotifiedAt) : 0;
+        if (tb !== ta) return tb - ta;
+        return (b.evaluation.p10DiscountPct ?? -999) - (a.evaluation.p10DiscountPct ?? -999);
+      }
       if (sortBy === 'price_asc') return a.priceMan - b.priceMan;
       if (sortBy === 'yield_desc') return (b.grossYieldPct ?? 0) - (a.grossYieldPct ?? 0);
       if (sortBy === 'newest') return (a.daysOnMarket ?? 999) - (b.daysOnMarket ?? 999);
@@ -307,6 +397,37 @@ function HybridDailyFeedContent() {
     categoryFilter,
     sortBy,
   ]);
+
+  // Delivery-date grouped sections for Daily Bargain Picks (JST date buckets)
+  const dailyPickSections = useMemo(() => {
+    if (!isDailyPicksView) return [];
+    const groups = new Map<string, ViewerPropertyItem[]>();
+    const undated: ViewerPropertyItem[] = [];
+    for (const item of filteredItems) {
+      const key = toJstDateKey(item.slackNotifiedAt);
+      if (!key) {
+        undated.push(item);
+      } else {
+        const arr = groups.get(key) ?? [];
+        arr.push(item);
+        groups.set(key, arr);
+      }
+    }
+    const orderedKeys = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
+    const sections = orderedKeys.map((k) => {
+      const { label, isToday } = formatDailySectionLabel(k);
+      return { key: k, label, isToday, items: groups.get(k) ?? [] };
+    });
+    if (undated.length > 0) {
+      sections.push({
+        key: 'undated',
+        label: '過去のピックアップ配信物件',
+        isToday: false,
+        items: undated,
+      });
+    }
+    return sections;
+  }, [filteredItems, isDailyPicksView]);
 
   // Day-grouped sections (Product Hunt style: 今日 vs 昨日以前)
   const { todayItems, earlierItems } = useMemo(() => {
@@ -333,12 +454,19 @@ function HybridDailyFeedContent() {
 
   // Briefing KPIs
   const cleanActive = useMemo(() => items.filter((i) => !i.isAnomaly && i.isPublished), [items]);
+  const dailyPicksActive = useMemo(() => cleanActive.filter((i) => i.isDailyPick), [cleanActive]);
+  const dailyPicksCount = summary.dailyPicksCount ?? dailyPicksActive.length;
+  const todayDailyPicksCount = summary.todayDailyPicksCount ?? 0;
+  const latestSlackSyncLabel = formatJstTime(summary.latestSlackNotifiedAt);
+  const highRatingDailyCount = useMemo(
+    () =>
+      dailyPicksActive.filter((i) =>
+        ['S', 'AAA', 'AA', 'A'].includes(String(i.evaluation.investmentRating ?? ''))
+      ).length,
+    [dailyPicksActive]
+  );
   const topP10Count = useMemo(
     () => cleanActive.filter((i) => (i.evaluation.p10DiscountPct ?? 0) >= 8).length,
-    [cleanActive]
-  );
-  const newTodayCount = useMemo(
-    () => cleanActive.filter((i) => (i.daysOnMarket ?? 99) <= 3).length,
     [cleanActive]
   );
   const delistedCount = useMemo(() => items.filter((i) => !i.isPublished).length, [items]);
@@ -363,13 +491,26 @@ function HybridDailyFeedContent() {
     setPassMemo('');
   };
 
-  const renderFeedSection = (sectionLabel: string, list: ViewerPropertyItem[]) => {
+  const renderFeedSection = (
+    sectionLabel: string,
+    list: ViewerPropertyItem[],
+    isTodayHighlight = false
+  ) => {
     if (list.length === 0) return null;
     return (
       <div className="space-y-2.5">
         {/* Product Hunt style Date Section Divider */}
         <div className="flex items-center gap-2 pt-1">
-          <span className="text-[13px] font-bold text-[#1a1a1a] whitespace-nowrap">
+          {isTodayHighlight && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold text-white shrink-0 ${
+                isOwner ? 'bg-[#5109ad]' : 'bg-[#00428c]'
+              }`}
+            >
+              NEW
+            </span>
+          )}
+          <span className="text-[13px] font-bold text-[#1a1a1a] whitespace-nowrap es-numeric">
             {sectionLabel}（{list.length}件）
           </span>
           <div className="flex-1 h-px bg-[#7f7f7f]" />
@@ -383,6 +524,8 @@ function HybridDailyFeedContent() {
             const clusterCount = portalClusterCountMap.get(item.id) ?? 1;
             const fav = isFavorite(item.id);
             const headline = buildFactualHeadline(item);
+            const rating = item.evaluation.investmentRating;
+            const notifiedLabel = formatJstTime(item.slackNotifiedAt);
 
             return (
               <article
@@ -407,8 +550,22 @@ function HybridDailyFeedContent() {
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    {/* Top badges: P10 score + price drop + multi-portal dedup */}
+                    {/* Top badges: AI rating + P10 score + daily pick + price drop + multi-portal dedup */}
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      {!item.isAnomaly && item.isDailyPick && rating && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
+                            rating === 'S' || rating === 'AAA'
+                              ? 'bg-[#5109ad] text-white'
+                              : rating === 'AA' || rating === 'A'
+                              ? 'bg-[#00428c] text-white'
+                              : 'bg-[#e6e6e6] text-[#1a1a1a] border border-[#949494]'
+                          }`}
+                        >
+                          AI評価 {rating}
+                        </span>
+                      )}
+
                       {item.isAnomaly ? (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#fdeeee] border border-[#ce0000] text-[#a90000] text-[12px] font-bold inline-flex items-center gap-1">
                           <AlertTriangle className="w-3.5 h-3.5" />
@@ -428,13 +585,25 @@ function HybridDailyFeedContent() {
                         </span>
                       ) : null}
 
+                      {!item.isAnomaly && item.isDailyPick && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                            isOwner
+                              ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
+                              : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
+                          }`}
+                        >
+                          日次ピックアップ
+                        </span>
+                      )}
+
                       {item.priceDropCount > 0 && (
                         <span className="px-2 py-0.5 rounded-full bg-[#fbf5e0] border border-[#927200] text-[#8b3200] text-[12px] font-bold es-numeric inline-flex items-center gap-1">
                           <TrendingDown className="w-3.5 h-3.5" />
                           <span>
                             値下げ
                             {item.latestPriceDropMan
-                              ? ` -${item.latestPriceDropMan.toLocaleString('ja-JP')}万`
+                              ? ` -${Math.abs(item.latestPriceDropMan).toLocaleString('ja-JP')}万`
                               : ` ${item.priceDropCount}回`}
                           </span>
                         </span>
@@ -444,6 +613,12 @@ function HybridDailyFeedContent() {
                         <span className="px-2 py-0.5 rounded bg-[#e6e6e6] text-[#1a1a1a] text-[11px] font-bold inline-flex items-center gap-1">
                           <Layers className="w-3 h-3" />
                           <span>{clusterCount}媒体統合・最安</span>
+                        </span>
+                      )}
+
+                      {item.isDailyPick && notifiedLabel && (
+                        <span className="ml-auto text-[11px] text-[#4d4d4d] es-numeric">
+                          {notifiedLabel}配信
                         </span>
                       )}
                     </div>
@@ -458,9 +633,23 @@ function HybridDailyFeedContent() {
                       <span className="font-bold text-[#1a1a1a]">
                         {item.priceMan.toLocaleString('ja-JP')}万円
                       </span>
+                      {item.evaluation.predictedPriceMan !== null &&
+                        item.evaluation.predictedPriceMan > 0 && (
+                          <span className="text-[13px]">
+                            理論{' '}
+                            <strong className="text-[#1a1a1a]">
+                              {Math.round(item.evaluation.predictedPriceMan).toLocaleString('ja-JP')}万
+                            </strong>
+                          </span>
+                        )}
                       {item.grossYieldPct !== null && (
                         <span>
                           利回り <strong className="text-[#1a1a1a]">{item.grossYieldPct.toFixed(1)}%</strong>
+                        </span>
+                      )}
+                      {item.evaluation.sekisanRatioPct !== null && (
+                        <span className="text-[13px]">
+                          積算 <strong className="text-[#1a1a1a]">{Math.round(item.evaluation.sekisanRatioPct)}%</strong>
                         </span>
                       )}
                       {item.stationName && (
@@ -473,6 +662,17 @@ function HybridDailyFeedContent() {
                         <span className="text-[13px]">建物 {item.buildingAreaM2}㎡</span>
                       )}
                     </div>
+
+                    {/* Owner-ONLY 1-line Danchou preview — NEVER rendered for Guest/Member */}
+                    {isOwner && !item.isAnomaly && item.aiReport?.danchouComment && (
+                      <div className="rounded bg-[#f1eafa] border border-[#6f23d0]/40 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[12px]">
+                        <p className="text-[#1a1a1a] truncate">
+                          <strong className="text-[#5109ad]">団長目利き:</strong>{' '}
+                          {item.aiReport.danchouComment}
+                        </p>
+                        <span className="text-[11px] font-bold text-[#5109ad] shrink-0">詳細 &gt;</span>
+                      </div>
+                    )}
 
                     {item.isAnomaly && item.anomalyReason && (
                       <p className="text-[12px] font-bold text-[#a90000]">
@@ -578,13 +778,57 @@ function HybridDailyFeedContent() {
   };
 
   const renderDetailContent = (item: ViewerPropertyItem) => {
-    const { strengths, cautions } = getStrengthsAndCautions(item);
+    const { strengths, cautions, fromAiReport } = getStrengthsAndCautions(item);
     const safeHref = getSafeExternalHref(item.pageUrl);
     const fav = isFavorite(item.id);
     const clusterCount = portalClusterCountMap.get(item.id) ?? 1;
+    const report = item.aiReport;
+    const hasMultiFacetedReport = Boolean(
+      report &&
+        (report.areaEvaluation ||
+          report.stationEvaluation ||
+          report.hazardEvaluation ||
+          report.propertySpecEvaluation ||
+          report.mansionMarketEvaluation ||
+          report.highestAndBestUse ||
+          report.summary)
+    );
+    const notifiedLabel = formatJstTime(item.slackNotifiedAt);
 
     return (
       <div className="space-y-4">
+        {/* Daily Pick Header Banner */}
+        {item.isDailyPick && (
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#949494]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {item.evaluation.investmentRating && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
+                    item.evaluation.investmentRating === 'S' ||
+                    item.evaluation.investmentRating === 'AAA'
+                      ? 'bg-[#5109ad] text-white'
+                      : 'bg-[#00428c] text-white'
+                  }`}
+                >
+                  AI評価 {item.evaluation.investmentRating}
+                </span>
+              )}
+              <span
+                className={`text-[12px] font-bold ${
+                  isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
+                }`}
+              >
+                日次割安ピックアップ詳細鑑定
+              </span>
+            </div>
+            {notifiedLabel && (
+              <span className="text-[12px] text-[#4d4d4d] es-numeric shrink-0">
+                {notifiedLabel} 配信
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Title & External Link */}
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 flex-wrap text-[12px] text-[#4d4d4d]">
@@ -601,6 +845,11 @@ function HybridDailyFeedContent() {
           <h2 className="text-[18px] font-bold text-[#1a1a1a] leading-snug">
             {buildFactualHeadline(item)}
           </h2>
+          {item.recommendationReason && (
+            <p className="text-[12px] font-bold text-[#4d4d4d]">
+              選定理由: {item.recommendationReason}
+            </p>
+          )}
         </div>
 
         {/* Key Numeric Grid (DADS tabular-nums) */}
@@ -636,18 +885,35 @@ function HybridDailyFeedContent() {
             </span>
             <span className="font-bold es-numeric">
               {item.latestPriceDropMan
-                ? `${(item.priceMan + item.latestPriceDropMan).toLocaleString('ja-JP')}万 → ${item.priceMan.toLocaleString('ja-JP')}万`
+                ? `${(item.priceMan + Math.abs(item.latestPriceDropMan)).toLocaleString('ja-JP')}万 → ${item.priceMan.toLocaleString('ja-JP')}万`
                 : `${item.priceMan.toLocaleString('ja-JP')}万`}
             </span>
           </div>
         )}
 
-        {/* Two-Column AI Summary (Particle News pattern: 買い材料 vs 注意点) */}
+        {/* Owner-ONLY Danchou Practical Commentary — NEVER rendered for Guest/Member */}
+        {isOwner && report?.danchouComment && (
+          <div className="rounded-lg bg-[#f1eafa] border-2 border-[#6f23d0] p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-bold text-[#5109ad]">
+                元祖・狼旅団 団長の辛口実戦目利き
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white border border-[#6f23d0] text-[#5109ad] text-[11px] font-bold">
+                OWNER限定
+              </span>
+            </div>
+            <p className="text-[13px] text-[#1a1a1a] leading-relaxed whitespace-pre-line">
+              {report.danchouComment}
+            </p>
+          </div>
+        )}
+
+        {/* Two-Column AI Summary (Particle News pattern: 高評価ポイント vs 物理・法的DDチェック) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-3 space-y-1.5">
             <div className="text-[13px] font-bold text-[#115a36] inline-flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>買い材料（割安根拠）</span>
+              <span>{fromAiReport ? '高評価ポイント（AI抽出）' : '買い材料（割安根拠）'}</span>
             </div>
             <ul className="space-y-1 text-[13px] text-[#1a1a1a] list-disc pl-4">
               {strengths.map((s) => (
@@ -659,7 +925,7 @@ function HybridDailyFeedContent() {
           <div className="rounded-lg bg-[#fbf5e0] border border-[#927200] p-3 space-y-1.5">
             <div className="text-[13px] font-bold text-[#8b3200] inline-flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>注意点・確認項目</span>
+              <span>{fromAiReport ? '物理・法的DDチェック' : '注意点・確認項目'}</span>
             </div>
             <ul className="space-y-1 text-[13px] text-[#1a1a1a] list-disc pl-4">
               {cautions.map((c) => (
@@ -668,6 +934,79 @@ function HybridDailyFeedContent() {
             </ul>
           </div>
         </div>
+
+        {/* AI Multi-Faceted Professional Report Accordion (Public / Member / Owner visible) */}
+        {hasMultiFacetedReport && report && (
+          <section className="rounded-lg border border-[#7f7f7f] bg-white overflow-hidden">
+            <div className="px-3 py-2 bg-[#f2f2f2] border-b border-[#949494] flex items-center justify-between gap-2">
+              <span className="text-[13px] font-bold text-[#1a1a1a]">
+                プロフェッショナル多面鑑定レポート
+              </span>
+              <span className="text-[11px] font-bold text-[#4d4d4d]">Slack配信と同期</span>
+            </div>
+
+            {(report.areaEvaluation || report.stationEvaluation || report.hazardEvaluation) && (
+              <details open className="border-b border-[#949494]">
+                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+                  <span>1. 地域・駅力・ハザード評価</span>
+                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+                </summary>
+                <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
+                  {report.areaEvaluation && (
+                    <p>
+                      <strong className="text-[#4d4d4d]">地域・需給:</strong> {report.areaEvaluation}
+                    </p>
+                  )}
+                  {report.stationEvaluation && (
+                    <p>
+                      <strong className="text-[#4d4d4d]">駅力・交通:</strong>{' '}
+                      {report.stationEvaluation}
+                    </p>
+                  )}
+                  {report.hazardEvaluation && (
+                    <p>
+                      <strong className="text-[#4d4d4d]">防災・地盤:</strong>{' '}
+                      {report.hazardEvaluation}
+                    </p>
+                  )}
+                </div>
+              </details>
+            )}
+
+            {(report.propertySpecEvaluation ||
+              report.mansionMarketEvaluation ||
+              report.summary) && (
+              <details className="border-b border-[#949494]">
+                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+                  <span>2. 物件スペック・価格歪み / 相場分析</span>
+                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+                </summary>
+                <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
+                  {report.propertySpecEvaluation && <p>{report.propertySpecEvaluation}</p>}
+                  {report.mansionMarketEvaluation && (
+                    <p>
+                      <strong className="text-[#4d4d4d]">過去取引相場:</strong>{' '}
+                      {report.mansionMarketEvaluation}
+                    </p>
+                  )}
+                  {!report.propertySpecEvaluation && report.summary && <p>{report.summary}</p>}
+                </div>
+              </details>
+            )}
+
+            {report.highestAndBestUse && (
+              <details>
+                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+                  <span>3. 最有効使用・出口戦略</span>
+                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+                </summary>
+                <div className="px-3 pb-3 text-[13px] text-[#1a1a1a] leading-relaxed">
+                  {report.highestAndBestUse}
+                </div>
+              </details>
+            )}
+          </section>
+        )}
 
         {/* Spec Table (DADS Dense) */}
         <table className="es-table-dense border border-[#949494] bg-white">
@@ -813,15 +1152,31 @@ function HybridDailyFeedContent() {
           onClick={() => setBriefingOpen((v) => !v)}
           className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#f2f2f2]/60 cursor-pointer"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <Sparkles
               className={`w-4 h-4 shrink-0 ${isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'}`}
             />
             <span className="text-[15px] font-bold text-[#1a1a1a] truncate">
-              {isOwner ? '本日のオーナー朝ブリーフィング' : '本日の市況ブリーフィング'}
+              {isDailyPicksView
+                ? '本日の日次割安ピックアップ'
+                : isOwner
+                ? '本日のオーナー朝ブリーフィング'
+                : '本日の市況ブリーフィング'}
             </span>
+            {latestSlackSyncLabel && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold es-numeric border ${
+                  isOwner
+                    ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
+                    : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
+                }`}
+              >
+                Slack同期 {latestSlackSyncLabel}
+              </span>
+            )}
             <span className="hidden sm:inline text-[13px] text-[#4d4d4d] es-numeric">
-              新着 {newTodayCount}件 · 値下げ {summary.priceDroppedCount}件 · P10割安上位 {topP10Count}件
+              本日配信 {todayDailyPicksCount}件 · 累計日次割安 {dailyPicksCount}件 · 値下げ{' '}
+              {summary.priceDroppedCount}件
             </span>
           </div>
           <span className="inline-flex items-center gap-1 text-[13px] font-bold text-[#4d4d4d] shrink-0">
@@ -832,26 +1187,38 @@ function HybridDailyFeedContent() {
 
         {briefingOpen && (
           <div className="px-4 pb-3.5 pt-2 border-t border-[#949494] grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div className="rounded-lg bg-[#f2f2f2] border border-[#949494] p-2.5">
-              <div className="text-[12px] text-[#4d4d4d]">
-                {isOwner ? '未確認（Inbox）' : '本日新着物件'}
+            <div
+              className={`rounded-lg border p-2.5 ${
+                isOwner
+                  ? 'bg-[#f1eafa] border-[#6f23d0]'
+                  : 'bg-[#f0f9ff] border-[#0066be]'
+              }`}
+            >
+              <div
+                className={`text-[12px] font-bold ${
+                  isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
+                }`}
+              >
+                本日配信（日次割安）
               </div>
-              <div className="text-[20px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
-                {isOwner ? summary.unreviewedCount : newTodayCount}件
+              <div
+                className={`text-[20px] font-bold es-numeric mt-0.5 ${
+                  isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
+                }`}
+              >
+                {todayDailyPicksCount}件
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-2.5">
+              <div className="text-[12px] text-[#115a36] font-bold">AI評価 S / A 候補</div>
+              <div className="text-[20px] font-bold text-[#115a36] es-numeric mt-0.5">
+                {highRatingDailyCount > 0 ? highRatingDailyCount : topP10Count}件
               </div>
             </div>
             <div className="rounded-lg bg-[#fbf5e0] border border-[#927200] p-2.5">
               <div className="text-[12px] text-[#8b3200] font-bold">値下げ速報</div>
               <div className="text-[20px] font-bold text-[#8b3200] es-numeric mt-0.5">
                 {summary.priceDroppedCount}件
-              </div>
-            </div>
-            <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-2.5">
-              <div className="text-[12px] text-[#115a36] font-bold">
-                {isOwner ? '最優先P10お宝候補' : 'P10割安注目'}
-              </div>
-              <div className="text-[20px] font-bold text-[#115a36] es-numeric mt-0.5">
-                {topP10Count}件
               </div>
             </div>
             <div
@@ -903,7 +1270,8 @@ function HybridDailyFeedContent() {
               ) : (
                 (
                   [
-                    { id: 'unreviewed', label: '未確認', count: summary.unreviewedCount },
+                    { id: 'daily_picks', label: '日次割安ピックアップ', count: dailyPicksCount },
+                    { id: 'unreviewed', label: '全物件・未確認', count: summary.unreviewedCount },
                     { id: 'price_drops', label: '値下げ速報', count: summary.priceDroppedCount },
                     { id: 'near_pass', label: '指値準合格', count: summary.nearPassCount },
                     {
@@ -916,7 +1284,17 @@ function HybridDailyFeedContent() {
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setOwnerTab(t.id)}
+                    onClick={() => {
+                      setOwnerTab(t.id);
+                      if (t.id === 'daily_picks') {
+                        setActiveChannel({ type: 'official', id: 'daily_picks' });
+                      } else if (
+                        activeChannel.type === 'official' &&
+                        activeChannel.id === 'daily_picks'
+                      ) {
+                        setActiveChannel({ type: 'official', id: 'all' });
+                      }
+                    }}
                     className={`min-h-[44px] px-4 rounded-full text-[14px] font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 cursor-pointer ${
                       ownerTab === t.id
                         ? t.id === 'quarantined'
@@ -933,16 +1311,29 @@ function HybridDailyFeedContent() {
             ) : (
               (
                 [
+                  { id: 'daily_picks', label: `日次割安ピックアップ (${dailyPicksCount})` },
                   { id: 'all', label: 'すべて' },
                   { id: 'new', label: '新着' },
                   { id: 'price_drops', label: '値下げ速報' },
-                  ...(role === 'member' ? ([{ id: 'favorites', label: `お気に入り (${favorites.length})` }] as const) : []),
+                  ...(role === 'member'
+                    ? ([{ id: 'favorites', label: `お気に入り (${favorites.length})` }] as const)
+                    : []),
                 ] as Array<{ id: PublicFeedTab; label: string }>
               ).map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setPublicTab(t.id)}
+                  onClick={() => {
+                    setPublicTab(t.id);
+                    if (t.id === 'daily_picks') {
+                      setActiveChannel({ type: 'official', id: 'daily_picks' });
+                    } else if (
+                      activeChannel.type === 'official' &&
+                      activeChannel.id === 'daily_picks'
+                    ) {
+                      setActiveChannel({ type: 'official', id: 'all' });
+                    }
+                  }}
                   className={`min-h-[44px] px-4 rounded-full text-[14px] font-bold whitespace-nowrap shrink-0 border cursor-pointer ${
                     publicTab === t.id
                       ? 'bg-[#00428c] border-[#00428c] text-white'
@@ -992,10 +1383,11 @@ function HybridDailyFeedContent() {
                 onChange={(e) => setSortBy(e.target.value as SortKey)}
                 className="min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
               >
+                <option value="notified_desc">配信日新しい順</option>
                 <option value="p10_desc">P10割安度順</option>
                 <option value="price_asc">価格が安い順</option>
                 <option value="yield_desc">表面利回り順</option>
-                <option value="newest">新着順</option>
+                <option value="newest">掲載新着順</option>
               </select>
             </div>
 
@@ -1031,12 +1423,14 @@ function HybridDailyFeedContent() {
           {/* Feed Body */}
           {loadingFeed && items.length === 0 ? (
             <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center text-[14px] text-[#4d4d4d]">
-              本日の評価済み物件フィードを読み込んでいます...
+              本日の日次割安ピックアップを読み込んでいます...
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center space-y-3">
               <p className="text-[15px] font-bold text-[#1a1a1a]">
-                現在の条件に一致する物件がありません
+                {isDailyPicksView
+                  ? '現在の条件に一致する日次割安ピックアップ物件がありません'
+                  : '現在の条件に一致する物件がありません'}
               </p>
               <button
                 type="button"
@@ -1050,12 +1444,20 @@ function HybridDailyFeedContent() {
                 }}
                 className="min-h-[44px] px-4 rounded-lg bg-[#00428c] text-white text-[14px] font-bold cursor-pointer"
               >
-                フィルタをリセット
+                すべての公開物件を表示
               </button>
+            </div>
+          ) : isDailyPicksView ? (
+            <div className="space-y-4">
+              {dailyPickSections.map((sec) => (
+                <div key={sec.key}>
+                  {renderFeedSection(sec.label, sec.items, sec.isToday)}
+                </div>
+              ))}
             </div>
           ) : (
             <div className="space-y-4">
-              {renderFeedSection('今日・直近の新着', todayItems)}
+              {renderFeedSection('今日・直近の新着', todayItems, true)}
               {renderFeedSection('昨日以前の掲載物件', earlierItems)}
             </div>
           )}
