@@ -1,0 +1,54 @@
+"""Unit tests verifying Cloud Run Native IAP Terraform & workflow wiring."""
+
+from __future__ import annotations
+
+import pathlib
+import unittest
+
+import yaml
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+class TestTerraformIapConfig(unittest.TestCase):
+    def test_cloud_run_tf_defines_iap_invoker_and_custom_oauth_settings(self) -> None:
+        tf_text = (REPO_ROOT / "terraform" / "cloud_run_web_service.tf").read_text(encoding="utf-8")
+        self.assertIn('resource "google_project_service_identity" "iap_sa"', tf_text)
+        self.assertIn('service = "iap.googleapis.com"', tf_text)
+        self.assertIn('resource "google_cloud_run_v2_service_iam_member" "iap_invoker"', tf_text)
+        self.assertIn('role     = "roles/run.invoker"', tf_text)
+        self.assertIn('resource "google_iap_settings" "viewer_web_iap_settings"', tf_text)
+        self.assertIn(
+            'name = "projects/${data.google_project.current.number}/iap_web/cloud_run-${var.region}/services/${google_cloud_run_v2_service.viewer_web_service.name}"',
+            tf_text,
+        )
+        self.assertIn("client_id     = var.iap_oauth_client_id", tf_text)
+        self.assertIn("client_secret = var.iap_oauth_client_secret", tf_text)
+
+    def test_variables_tf_marks_iap_oauth_vars_sensitive(self) -> None:
+        vars_text = (REPO_ROOT / "terraform" / "variables.tf").read_text(encoding="utf-8")
+        self.assertIn('variable "iap_oauth_client_id"', vars_text)
+        self.assertIn('variable "iap_oauth_client_secret"', vars_text)
+        self.assertGreaterEqual(vars_text.count("sensitive   = true"), 2)
+
+    def test_workflows_wire_iap_oauth_secrets(self) -> None:
+        for rel in (
+            ".github/workflows/terraform-plan.yml",
+            ".github/workflows/deploy-production.yml",
+        ):
+            data = yaml.safe_load((REPO_ROOT / rel).read_text(encoding="utf-8"))
+            jobs = data["jobs"]
+            target_job = jobs["terraform-plan"] if "terraform-plan" in jobs else jobs["terraform-apply"]
+            env = target_job["env"]
+            self.assertEqual(
+                env.get("TF_VAR_iap_oauth_client_id"),
+                "${{ secrets.TF_VAR_IAP_OAUTH_CLIENT_ID || '' }}",
+            )
+            self.assertEqual(
+                env.get("TF_VAR_iap_oauth_client_secret"),
+                "${{ secrets.TF_VAR_IAP_OAUTH_CLIENT_SECRET || '' }}",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

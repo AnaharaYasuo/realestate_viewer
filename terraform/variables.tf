@@ -21,3 +21,17 @@ variable "allowed_google_emails" {
   description = "Google account emails allowed via Cloud Run Native IAP"
   default     = []
 }
+
+variable "iap_oauth_client_id" {
+  type        = string
+  description = "Custom OAuth 2.0 client ID for Cloud Run Native IAP (required for no-organization projects)"
+  default     = ""
+  sensitive   = true
+}
+
+variable "iap_oauth_client_secret" {
+  type        = string
+  description = "Custom OAuth 2.0 client secret for Cloud Run Native IAP"
+  default     = ""
+  sensitive   = true
+}

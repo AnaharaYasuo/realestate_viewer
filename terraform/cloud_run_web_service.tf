@@ -111,6 +111,42 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
   }
 }
 
+resource "google_project_service_identity" "iap_sa" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "iap.googleapis.com"
+
+  depends_on = [
+    google_project_service.iap_api,
+  ]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.viewer_web_service.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_project_service_identity.iap_sa.email}"
+}
+
+resource "google_iap_settings" "viewer_web_iap_settings" {
+  count = var.iap_oauth_client_id != "" && var.iap_oauth_client_secret != "" ? 1 : 0
+
+  name = "projects/${data.google_project.current.number}/iap_web/cloud_run-${var.region}/services/${google_cloud_run_v2_service.viewer_web_service.name}"
+
+  access_settings {
+    oauth_settings {
+      client_id     = var.iap_oauth_client_id
+      client_secret = var.iap_oauth_client_secret
+    }
+  }
+
+  depends_on = [
+    google_cloud_run_v2_service.viewer_web_service,
+  ]
+}
+
 resource "google_iap_web_cloud_run_service_iam_member" "allowed_viewers" {
   provider = google-beta
   for_each = toset(var.allowed_google_emails)
