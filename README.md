@@ -42,3 +42,7 @@
 - **レビュー・会話解決ゲート**: `review-gate.yml` + `.coderabbit.yaml`（`DESIGN.md` / `**/*.md` 除外）
 - **二段階リリースゲート**: `production-gate.yml`（`main` からのみマージ許可）+ `auto-release-pr.yml`
 
+
+## 開発環境セットアップ (運用ルール)
+- `git config core.hooksPath .githooks` を実行する (Issue番号なしブランチの push を拒否)。
+- ブランチは `<type>-<issue_num>-<slug>`。詳細: [.agents/policies/branch_and_release_policy.md](.agents/policies/branch_and_release_policy.md)
