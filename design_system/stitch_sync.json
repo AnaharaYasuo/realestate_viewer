@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T15:09:49Z",
-  "last_change_summary": "Issue #36: Added Desktop (15) and Mobile (15m) global blocking loading overlay wireframes (DADS v2.18.5 spinner + status label + inert background interaction lock).",
+  "last_synced_at": "2026-12-28T15:33:00Z",
+  "last_change_summary": "Issue #44: Added clickable ConceptHint explainers for DCF/ML/financing terms and Section 3 held reference masters (rent, land price, hazard, etc.) to /settings/valuation (screens 14/14m).",
   "screens": [
     { "id": "node_5964822641581719026", "title": "EstateScope — Daily Feed (Public / Member)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
     { "id": "node_11069223841492453516", "title": "EstateScope — Daily Feed (Owner)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
