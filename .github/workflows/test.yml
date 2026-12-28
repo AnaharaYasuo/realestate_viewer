@@ -41,6 +41,8 @@ jobs:
               - '.github/workflows/test.yml'
             ci_scripts:
               - 'scripts/ci/**'
+              - 'scripts/stitch_guard.py'
+              - 'design_system/stitch_sync.json'
               - 'tests/ci/**'
               - '.github/workflows/test.yml'
 
@@ -53,6 +55,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Run Stitch wireframe verification
+        run: python3 scripts/stitch_guard.py --verify-manifest .
+
       - name: Run CI governance unit tests
         run: python3 -m unittest discover -s tests/ci -v
 
@@ -64,6 +69,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Run Stitch wireframe verification
+        run: python3 scripts/stitch_guard.py --verify-manifest .
 
       - name: Check package.json existence
         id: pkg

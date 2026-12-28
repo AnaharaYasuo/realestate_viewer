@@ -159,3 +159,18 @@
 - **適用範囲**:
   - `EstateScopeApiClient` 全非同期 API 通信（物件フィード・件数集計・税務スキーマ・税務試算・AI ブリーフ・URL/手動査定・ピックアップフィルタ取得/保存）
   - `InvestorProvider`（IAP セッション確認・ログアウト）、`AuthModal`、`AllowlistAdminView`、`/settings/valuation`
+
+---
+
+## 10. Stitch ワイヤーフレーム参照・整合チェックの恒久機械ガード (Issue #42)
+
+- **マニフェスト v2 構造（`design_system/stitch_sync.json`）**:
+  - 全 27 画面に Google Stitch 実サーバーから取得した `source_uri`・`etag` および実装ファイル紐付け `code_paths`・必須トークン `required_tokens` を記録。
+- **3 層機械検証（`scripts/stitch_guard.py`）**:
+  1. **マニフェスト＆ETag 整合**: 全画面の必須メタデータ検証、および `--verify-remote` / `--refresh-etags` による Google Stitch MCP v2 実サーバーとの ETag 突合。
+  2. **ルート網羅性**: `src/app/(investor)/**/page.tsx` の全画面が `stitch_sync.json` の `code_paths` に紐づいていることを検証（未登録画面の追加をブロック）。
+  3. **ワイヤーフレーム由来トークン突合**: 各画面の `required_tokens`（DADS キーカラー・必須ラベル・アクセシビリティ属性等）が対応コードに維持されていることを自動検証。
+- **恒久適用ポイント**:
+  - ローカル: `.githooks/pre-push` および `.agents/scripts/hook_guard.py`
+  - CI: `.github/workflows/test.yml`（`python3 scripts/stitch_guard.py --verify-manifest .` および `tests/ci/test_stitch_guard.py`）
+
