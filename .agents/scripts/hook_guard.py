@@ -4,11 +4,32 @@ import json
 import re
 import sys
 
+import importlib.util
+from pathlib import Path
+
 BRANCH_OK = ("master", "production", "HEAD")
 
 
 def _deny(reason: str) -> dict:
     return {"decision": "deny", "reason": reason}
+
+
+def _check_stitch_sync_for_push(cmd: str) -> dict | None:
+    """Run Stitch-First guard against the target repo/worktree on git push."""
+    c_match = re.search(r"\bgit\s+-C\s+['\"]?([^'\"\s]+)['\"]?", cmd)
+    repo_dir = Path(c_match.group(1)).resolve() if c_match else Path.cwd().resolve()
+    guard_path = repo_dir / "scripts" / "stitch_guard.py"
+    if not guard_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("stitch_guard", guard_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ok, msg = mod.check_git_range(repo_dir)
+    if not ok:
+        return _deny(msg)
+    return None
 
 
 def evaluate_command(cmd: str) -> dict:
@@ -28,6 +49,9 @@ def evaluate_command(cmd: str) -> dict:
             return _deny("Direct push to production is forbidden. Use master -> production release PR.")
         if p.group(1) not in BRANCH_OK and not re.search(r"\d+", p.group(1)):
             return _deny(f"Pushing '{p.group(1)}' without Issue number is forbidden.")
+        stitch_err = _check_stitch_sync_for_push(cmd)
+        if stitch_err is not None:
+            return stitch_err
     return {"decision": "allow"}
 
 

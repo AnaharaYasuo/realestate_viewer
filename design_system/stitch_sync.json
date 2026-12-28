@@ -1,0 +1,85 @@
+{
+  "project_id": "16852926640442223814",
+  "project_url": "https://stitch.google.com/projects/16852926640442223814",
+  "last_synced_at": "2026-12-28T13:59:00Z",
+  "last_change_summary": "Initial Stitch-First sync manifest capturing all 11 screens in project 16852926640442223814.",
+  "screens": [
+    {
+      "id": "node_5964822641581719026",
+      "title": "EstateScope — Daily Feed (Public / Member)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/"
+    },
+    {
+      "id": "node_11069223841492453516",
+      "title": "EstateScope — Daily Feed (Owner)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/"
+    },
+    {
+      "id": "node_7474293787079616923",
+      "title": "03_Mobile_日次フィード_一般・会員版",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/"
+    },
+    {
+      "id": "node_1696273259028440406",
+      "title": "04_Mobile_日次フィード_オーナー版",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/"
+    },
+    {
+      "id": "node_14563060397391195878",
+      "title": "05_Desktop_相場観・割安分布＆市場答え合わせ",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/market"
+    },
+    {
+      "id": "node_13922515967575628284",
+      "title": "06_Desktop_買い付け候補の比較・決裁ボード",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/compare"
+    },
+    {
+      "id": "node_12500906782313562721",
+      "title": "07_Mobile_即席セカンドオピニオン",
+      "device": "MOBILE",
+      "size": "390x894",
+      "route": "/diagnose"
+    },
+    {
+      "id": "node_3880496588217504643",
+      "title": "08_Desktop_条件プリセット・融資前提＆管理設定",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings"
+    },
+    {
+      "id": "node_16153036905146026828",
+      "title": "09_Desktop_日次割安ピックアップ_Slack連携案 (/triage)",
+      "device": "DESKTOP",
+      "size": "1440x1055",
+      "route": "/triage"
+    },
+    {
+      "id": "node_12106308781337905129",
+      "title": "10_Mobile_日次割安ピックアップ_一覧 (/triage)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage"
+    },
+    {
+      "id": "node_10339914170359021782",
+      "title": "11_Mobile_日次割安ピックアップ_詳細シート (/triage)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage"
+    }
+  ]
+}
