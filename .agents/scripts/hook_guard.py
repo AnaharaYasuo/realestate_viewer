@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """PreToolUse guard (viewer): Issue-first naming, PR/Issue match, no direct production push, no Docker Desktop GUI."""
 import json
 import re

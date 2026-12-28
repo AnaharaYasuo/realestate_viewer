@@ -1,4 +1,4 @@
-﻿# Cloud Run v2 + Native IAP for EstateScope Viewer (Option 2: independent Terraform state)
+# Cloud Run v2 + Native IAP for EstateScope Viewer (Option 2: independent Terraform state)
 # Shared backend resources from realestate_crawler are referenced read-only via data sources.
 
 data "google_project" "current" {

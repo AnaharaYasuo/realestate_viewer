@@ -1,4 +1,4 @@
-﻿"""Unit tests for .agents/scripts/hook_guard.py."""
+"""Unit tests for .agents/scripts/hook_guard.py."""
 
 from __future__ import annotations
 

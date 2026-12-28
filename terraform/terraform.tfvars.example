@@ -1,4 +1,4 @@
-﻿project_id  = "sumifu"
+project_id  = "sumifu"
 region      = "asia-northeast1"
 environment = "prod"
 

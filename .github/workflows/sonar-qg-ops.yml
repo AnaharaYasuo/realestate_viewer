@@ -1,4 +1,4 @@
-﻿name: Sonar Quality Gate Ops
+name: Sonar Quality Gate Ops
 
 on:
   workflow_dispatch:

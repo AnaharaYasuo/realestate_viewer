@@ -1,4 +1,4 @@
-﻿{
+{
   "worktree-and-headless-guard": {
     "enabled": true,
     "PreToolUse": [

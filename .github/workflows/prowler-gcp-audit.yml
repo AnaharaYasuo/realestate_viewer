@@ -1,4 +1,4 @@
-﻿name: Prowler GCP Security Posture Audit
+name: Prowler GCP Security Posture Audit
 
 on:
   schedule:

@@ -1,4 +1,4 @@
-﻿output "viewer_web_service_url" {
+output "viewer_web_service_url" {
   description = "Cloud Run Viewer Console URL (Native IAP protected)"
   value       = google_cloud_run_v2_service.viewer_web_service.uri
 }
