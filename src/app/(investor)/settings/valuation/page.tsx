@@ -124,7 +124,7 @@ const DEFAULT_REFERENCE_MASTERS: ReferenceMasterItem[] = [
     key: 'future_population_potential',
     label: '将来推計人口（社人研 2035年）',
     category: '立地・人口',
-    table: 'future_population_potential',
+    table: 'municipal_future_potential',
     record_count: null,
     last_synced_at: null,
     schedule: '四半期（TTL 90日）',

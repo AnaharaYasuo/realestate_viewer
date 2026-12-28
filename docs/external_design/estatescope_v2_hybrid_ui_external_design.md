@@ -199,3 +199,13 @@
 - **配置と 3 ロール分離**:
   - `/second-opinion`（Owner 専用）および `/triage` の物件詳細ペイン／モバイル詳細シートの両方に共通コンポーネントとして配置。
   - Guest / Member セッション時は `includeOwnerContext: false` により、Owner 専用情報（目標指値・融資前提・税引後 CF・DSCR・地雷仮説）をプロンプトへ一切混入しない。
+
+---
+
+## 12. 査定モデル前提・保有参照マスタ BFF プロキシ接続 (Issue #52)
+
+- **BFF ホワイトリスト接続 (`src/app/api/backend/[...path]/route.ts`)**:
+  - `ALLOWED_ROUTES` に `GET viewer/valuation-model-config`（`minRole: 'owner'`, `timeoutMs: 15_000`）を登録し、`/settings/valuation` からバックエンド `GET /api/viewer/valuation-model-config` へのライブ接続を有効化する。
+- **参照マスタ実テーブル名整合 (`src/app/(investor)/settings/valuation/page.tsx`)**:
+  - フォールバック定義 `DEFAULT_REFERENCE_MASTERS` の将来推計人口マスタのテーブル名をバックエンド実テーブル `municipal_future_potential` に統一する。
+
