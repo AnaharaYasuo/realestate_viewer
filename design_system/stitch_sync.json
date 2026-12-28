@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T14:26:00Z",
-  "last_change_summary": "Issue #31: Redesigned /settings (08/08b/08m/08bm), separated /settings/financing (08c/08cm), added /settings/filters dual-range slider (12/12m), /settings/admin (13/13m), /settings/valuation (14/14m), and missing Mobile/Desktop screens (05m/06m/07d).",
+  "last_synced_at": "2026-12-28T15:12:00Z",
+  "last_change_summary": "Issue #37: Added External AI Second-Opinion preset launcher (ChatGPT / Perplexity / Claude / Grok) and 4-template consultation switcher to /second-opinion (07d/07) and /triage property detail views (02/11).",
   "screens": [
     { "id": "node_5964822641581719026", "title": "EstateScope — Daily Feed (Public / Member)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
     { "id": "node_11069223841492453516", "title": "EstateScope — Daily Feed (Owner)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
