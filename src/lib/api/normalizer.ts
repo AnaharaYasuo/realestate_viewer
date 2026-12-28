@@ -253,6 +253,28 @@ export function normalizeViewerProperty(
 
   const numericId = toNum(raw.id) ?? 100_000 + idx;
 
+  const toStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const slackNotifiedAt = toStr(raw.slackNotifiedAt) || toStr(raw.slack_notified_at) || null;
+  const recommendationReason = toStr(raw.recommendationReason) || toStr(raw.recommendation_reason);
+  const rawReport =
+    raw.aiReport && typeof raw.aiReport === 'object'
+      ? (raw.aiReport as Record<string, unknown>)
+      : null;
+  const aiReport = rawReport
+    ? {
+        summary: toStr(rawReport.summary),
+        areaEvaluation: toStr(rawReport.areaEvaluation),
+        stationEvaluation: toStr(rawReport.stationEvaluation),
+        hazardEvaluation: toStr(rawReport.hazardEvaluation),
+        propertySpecEvaluation: toStr(rawReport.propertySpecEvaluation),
+        mansionMarketEvaluation: toStr(rawReport.mansionMarketEvaluation),
+        highestAndBestUse: toStr(rawReport.highestAndBestUse),
+        positivePoints: toStr(rawReport.positivePoints),
+        negativePoints: toStr(rawReport.negativePoints),
+        danchouComment: toStr(rawReport.danchouComment),
+      }
+    : null;
+
   const baseItem: ViewerPropertyItem = {
     id: numericId,
     propertyId: toNum(raw.propertyId ?? raw.property_id),
@@ -283,6 +305,10 @@ export function normalizeViewerProperty(
     latestPriceDropMan: toNum(raw.latestPriceDropMan),
     isPublished: raw.isPublished !== undefined ? Boolean(raw.isPublished) : true,
     delistedAt: typeof raw.delistedAt === 'string' ? raw.delistedAt : null,
+    isDailyPick: Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false),
+    slackNotifiedAt,
+    recommendationReason,
+    aiReport,
     isAnomaly,
     anomalyReason,
     qualificationTier: 'below_threshold',
@@ -302,8 +328,9 @@ export function normalizeViewerProperty(
       annualCfMan,
       dscr,
       investmentRating:
-        (ev.investmentRating as ViewerPropertyItem['evaluation']['investmentRating']) ??
-        inferRating(toNum(ev.totalInvestmentScore), dscr, p10DiscountPct),
+        (typeof ev.investmentRating === 'string' && ev.investmentRating.trim()
+          ? (ev.investmentRating.trim() as ViewerPropertyItem['evaluation']['investmentRating'])
+          : null) ?? inferRating(toNum(ev.totalInvestmentScore), dscr, p10DiscountPct),
     },
     riskFlags: {
       isUnbuildable,

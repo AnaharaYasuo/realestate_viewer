@@ -153,7 +153,7 @@ export function InvestorProvider({
 
   const [activeChannel, setActiveChannel] = useState<ActiveChannelSelection>({
     type: 'official',
-    id: 'all',
+    id: 'daily_picks',
   });
   const [density, setDensity] = useState<FeedDensity>('card');
   const [ownerInboxBox, setOwnerInboxBox] = useState<TriageStatus | null>(null);

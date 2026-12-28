@@ -110,3 +110,22 @@
 - **本番ログインモーダル (`src/components/investor/AuthModal.tsx`)**:
   - `previewLoginEnabled === false` の本番環境では `/api/auth/preview-login` 送信フォームを非表示とし、Google Cloud IAP 自動認証の案内・`iapError` 表示・`GET /api/auth/session` の再確認ボタン（`IAP 認証を再確認`）を提供する。
 
+---
+
+## 7. Slack 日次割安ピックアップ統合仕様 (Issue #23)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 追加ノード）**:
+  - `09_Desktop_日次割安ピックアップ_Slack連携案 (/triage)` (`node_16153036905146026828`)
+  - `10_Mobile_日次割安ピックアップ_一覧 (/triage)` (`node_12106308781337905129`)
+  - `11_Mobile_日次割安ピックアップ_詳細シート (/triage)` (`node_10339914170359021782`)
+- **API 連携**:
+  - `EstateScopeApiClient.fetchPropertyFeed` が `/api/backend/viewer/properties?limit=200` と `/api/backend/viewer/properties?recommended_only=true&limit=100` を並列取得して ID 統合する。
+- **日次フィード UX**:
+  - `/triage` の左サイドバー「配信チャンネル」、モバイル横スクロール Chips、Split Inbox タブの先頭に **`日次割安ピックアップ`** を配置しデフォルト表示とする。
+  - 配信日時（`slackNotifiedAt`）の JST 日付ごとに「本日配信」「昨日配信」「YYYY/MM/DD 配信」セクションへグルーピングし、配信日新しい順で表示する。
+  - 右ペインおよびモバイル詳細ボトムシートに Slack 配信と同等の AI 多面鑑定レポート（高評価ポイント・物理/法的DDチェック・地域/駅力/ハザード/物件スペック/出口戦略のアコーディオン）を表示する。
+- **3 ロール公開境界**:
+  - **Guest / Member**: 日次割安ピックアップ一覧・配信日別グルーピング・AI 評価・AI 多面鑑定レポートを閲覧可能。
+  - **Owner 限定**: 元祖・狼旅団 団長の辛口実戦目利き（カード 1 行抜粋および詳細カード）、3 択ワンクリック仕分け、30:35:35 税務・融資診断、比較・決裁ボード送付。
+
+
