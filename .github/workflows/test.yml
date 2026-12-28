@@ -2,7 +2,7 @@ name: Viewer Tests
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ master ]
   push:
     branches: [ production ]
 
