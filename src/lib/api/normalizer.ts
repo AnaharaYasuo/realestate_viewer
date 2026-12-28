@@ -13,6 +13,19 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function parsePctNumber(v: unknown): number | null {
+  const direct = toNum(v);
+  if (direct !== null) return direct > 0 && direct <= 2000 ? direct : null;
+  if (typeof v !== 'string') return null;
+  const normalized = v.replace(/[０-９．]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
+  const m = normalized.match(/(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const parsed = Number(m[1]);
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= 2000 ? parsed : null;
+}
+
 export function normalizePropertyCategory(raw: unknown): PropertyCategory {
   const s = String(raw ?? '')
     .trim()
@@ -297,6 +310,9 @@ export function normalizeViewerProperty(
     units: toNum(raw.units) ?? parseUnits(raw.madori, raw.soukosu),
     landAreaM2: toNum(raw.landAreaM2 ?? raw.tochiMenseki),
     buildingAreaM2: toNum(raw.buildingAreaM2 ?? raw.tatemonoMenseki ?? raw.senyuMenseki),
+    buildingCoveragePct: parsePctNumber(raw.buildingCoveragePct ?? raw.kenpei),
+    floorAreaRatioPct: parsePctNumber(raw.floorAreaRatioPct ?? raw.youseki),
+    zoning: String(raw.zoning ?? raw.youtoChiiki ?? '').trim() || null,
     grossYieldPct,
     annualRentMan,
     currentStatus: raw.currentStatus ? String(raw.currentStatus) : null,

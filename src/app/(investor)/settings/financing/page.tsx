@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import ConceptHint from '@/components/investor/ConceptHint';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
 import type { SearchProfile } from '@/types/estatescope';
@@ -131,11 +132,20 @@ export default function FinancingSettingsPage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* Card 1: Financing Assumptions */}
         <section className="es-card p-4 lg:p-5 space-y-4 border-[#6f23d0]">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-[16px] font-bold text-[#1a1a1a]">融資前提条件</h2>
-            <span className="px-2.5 py-0.5 rounded bg-[#f1eafa] border border-[#6f23d0] text-[#5109ad] text-[11px] font-bold es-numeric">
-              DSCR下限 {(draft.criteria.minDscr ?? 1.25).toFixed(2)}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="px-2.5 py-0.5 rounded bg-[#f1eafa] border border-[#6f23d0] text-[#5109ad] text-[11px] font-bold es-numeric">
+                DSCR下限 {(draft.criteria.minDscr ?? 1.25).toFixed(2)}
+              </span>
+              <ConceptHint
+                compact
+                tone="owner"
+                term="DSCR（借入償還余裕率）"
+                summary="年間純収益（NOI）÷ 年間ローン返済額で算出する安全指標です。1.0未満は持ち出し赤字、1.25以上は金融機関が安心する水準とされます。"
+                impact="この下限を下回る物件はリスク警告や指値対象として扱われます。"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -214,10 +224,19 @@ export default function FinancingSettingsPage() {
 
         {/* Card 2: 30:35:35 Tax Profile */}
         <section className="es-card p-4 lg:p-5 space-y-4 border-[#6f23d0]">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[16px] font-bold text-[#1a1a1a] es-numeric">
-              {spouseSharePct}:{primaryLoanPct}:{corpLoanPct} 税務プロファイル連携
-            </h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-[16px] font-bold text-[#1a1a1a] es-numeric">
+                {spouseSharePct}:{primaryLoanPct}:{corpLoanPct} 税務プロファイル連携
+              </h2>
+              <ConceptHint
+                compact
+                tone="owner"
+                term="30:35:35 税務プロファイル"
+                summary="自己/配偶者枠・本人償却枠・法人CF枠の配分と限界税率にもとづき、減価償却による節税効果とデッドクロス後の税引後手残りを試算する前提です。"
+                impact="表面利回りだけでなく「税金まで払った後の実質キャッシュフロー」で物件比較できます。"
+              />
+            </div>
             <span className="px-2.5 py-0.5 rounded bg-[#e6f5ec] border border-[#1d8b56] text-[#115a36] text-[11px] font-bold">
               {taxSchemaLive ? 'live税務API' : '標準スキーマ'}
             </span>

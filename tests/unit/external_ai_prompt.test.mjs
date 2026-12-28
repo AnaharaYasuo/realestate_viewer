@@ -177,3 +177,20 @@ test('both /second-opinion and /triage detail view integrate ExternalAiConsultPa
   assert.match(secondOpinionSrc, /ExternalAiConsultPanel/);
   assert.match(triageSrc, /ExternalAiConsultPanel/);
 });
+
+test('places property URL near the front in both full and compact prompts and stays concise', () => {
+  const ctx = buildExternalAiContextFromProperty(SAMPLE_PROPERTY, SAMPLE_PROFILE, true);
+  const full = buildFullAiPrompt(ctx, 'overall');
+  const compact = buildCompactAiPrompt(ctx, 'overall');
+
+  assert.equal(full.split('\n')[1], 'URL: https://example.com/item/101');
+  assert.equal(compact.split('\n')[1], 'URL: https://example.com/item/101');
+  assert.equal(full.length < 450, true, `Expected concise full prompt (<450 chars), got ${full.length}`);
+
+  const panelSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/investor/ExternalAiConsultPanel.tsx'),
+    'utf-8'
+  );
+  assert.match(panelSrc, /キャプチャ画像コピー/);
+  assert.match(panelSrc, /ClipboardItem/);
+});

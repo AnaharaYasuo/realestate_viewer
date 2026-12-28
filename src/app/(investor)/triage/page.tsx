@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
@@ -785,15 +786,53 @@ function HybridDailyFeedContent() {
     );
   };
 
+  const classifyReportSectionSentiment = (
+    text: string
+  ): { label: string; cls: string } => {
+    const negWords = [
+      'リスク', '警戒', '懸念', '注意', '必須', '課題', '制限', '浸水',
+      '土砂', '私道', '旧耐震', '区域外', '減少', '割高', '修繕', '困難', '欠損', '狭小',
+    ];
+    const posWords = [
+      '良好', '強力', '高い', '豊富', '優位', '割安', '余力', '充実',
+      '安定', '堅調', '描きやすい', '圧倒的', '魅力', '好立地', '安全', '問題なし',
+    ];
+    const negHits = negWords.filter((w) => text.includes(w)).length;
+    const posHits = posWords.filter((w) => text.includes(w)).length;
+    if (negHits >= 2 && negHits > posHits) {
+      return {
+        label: '▲ 注意点あり',
+        cls: 'bg-[#fdeeee] border border-[#ce0000] text-[#a90000]',
+      };
+    }
+    if (posHits > negHits) {
+      return {
+        label: '● 良好',
+        cls: 'bg-[#e6f5ec] border border-[#1d8b56] text-[#115a36]',
+      };
+    }
+    return {
+      label: '◆ 要確認',
+      cls: 'bg-[#fbf5e0] border border-[#927200] text-[#8b3200]',
+    };
+  };
+
   const renderMultiFacetedReport = (report: ViewerPropertyItem['aiReport']) => {
     if (!report) return null;
-    const hasGeo = Boolean(
-      report.areaEvaluation || report.stationEvaluation || report.hazardEvaluation
-    );
-    const hasSpec = Boolean(
-      report.propertySpecEvaluation || report.mansionMarketEvaluation || report.summary
-    );
-    if (!hasGeo && !hasSpec && !report.highestAndBestUse) return null;
+    const geoText = [report.areaEvaluation, report.stationEvaluation, report.hazardEvaluation]
+      .filter(Boolean)
+      .join(' ');
+    const specText = [report.propertySpecEvaluation, report.mansionMarketEvaluation, report.summary]
+      .filter(Boolean)
+      .join(' ');
+    const exitText = report.highestAndBestUse || '';
+    const hasGeo = Boolean(geoText);
+    const hasSpec = Boolean(specText);
+    if (!hasGeo && !hasSpec && !exitText) return null;
+
+    const geoBadge = classifyReportSectionSentiment(geoText);
+    const specBadge = classifyReportSectionSentiment(specText);
+    const exitBadge = classifyReportSectionSentiment(exitText);
 
     return (
       <section className="rounded-lg border border-[#7f7f7f] bg-white overflow-hidden">
@@ -806,9 +845,14 @@ function HybridDailyFeedContent() {
 
         {hasGeo && (
           <details open className="border-b border-[#949494]">
-            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-              <span>1. 地域・駅力・ハザード評価</span>
-              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            <summary className="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span className="truncate">1. 地域・駅力・ハザード評価</span>
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${geoBadge.cls}`}>
+                  {geoBadge.label}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+              </span>
             </summary>
             <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
               {report.areaEvaluation && (
@@ -832,9 +876,14 @@ function HybridDailyFeedContent() {
 
         {hasSpec && (
           <details className="border-b border-[#949494]">
-            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-              <span>2. 物件スペック・価格歪み / 相場分析</span>
-              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            <summary className="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span className="truncate">2. 物件スペック・価格歪み / 相場分析</span>
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${specBadge.cls}`}>
+                  {specBadge.label}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+              </span>
             </summary>
             <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
               {report.propertySpecEvaluation && <p>{report.propertySpecEvaluation}</p>}
@@ -849,14 +898,19 @@ function HybridDailyFeedContent() {
           </details>
         )}
 
-        {report.highestAndBestUse && (
+        {exitText && (
           <details>
-            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-              <span>3. 最有効使用・出口戦略</span>
-              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            <summary className="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span className="truncate">3. 最有効使用・出口戦略</span>
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${exitBadge.cls}`}>
+                  {exitBadge.label}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+              </span>
             </summary>
             <div className="px-3 pb-3 text-[13px] text-[#1a1a1a] leading-relaxed">
-              {report.highestAndBestUse}
+              {exitText}
             </div>
           </details>
         )}
@@ -982,8 +1036,8 @@ function HybridDailyFeedContent() {
           </div>
         )}
 
-        {/* Two-Column AI Summary (Particle News pattern: 高評価ポイント vs 物理・法的DDチェック) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {/* Stacked AI Summary (full width in 420px detail pane for readability) */}
+        <div className="space-y-2.5">
           <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-3 space-y-1.5">
             <div className="text-[13px] font-bold text-[#115a36] inline-flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1035,6 +1089,54 @@ function HybridDailyFeedContent() {
               </td>
             </tr>
             <tr>
+              <th className="text-left font-bold text-[#4d4d4d] bg-[#f2f2f2]">建ぺい率 / 容積率</th>
+              <td className="text-[#1a1a1a] es-numeric">
+                <span>
+                  {item.buildingCoveragePct != null ? `${item.buildingCoveragePct}%` : '—'} /{' '}
+                  {item.floorAreaRatioPct != null ? `${item.floorAreaRatioPct}%` : '—'}
+                </span>
+                {item.zoning && (
+                  <span className="ml-1.5 text-[11px] text-[#666666] font-normal">
+                    （{item.zoning}）
+                  </span>
+                )}
+              </td>
+            </tr>
+            {item.landAreaM2 != null &&
+              item.landAreaM2 > 0 &&
+              item.floorAreaRatioPct != null &&
+              item.floorAreaRatioPct > 0 && (() => {
+                const maxFloorArea = Math.round(item.landAreaM2 * (item.floorAreaRatioPct / 100));
+                const rentableArea = Math.round(maxFloorArea * 0.82);
+                const maxBldgArea =
+                  item.buildingCoveragePct != null && item.buildingCoveragePct > 0
+                    ? Math.round(item.landAreaM2 * (item.buildingCoveragePct / 100))
+                    : null;
+                const farUtilPct =
+                  item.buildingAreaM2 != null && maxFloorArea > 0
+                    ? Math.round((item.buildingAreaM2 / maxFloorArea) * 100)
+                    : null;
+                return (
+                  <tr>
+                    <th className="text-left font-bold text-[#00428c] bg-[#f0f9ff]">
+                      最大延床 / レンタブル
+                    </th>
+                    <td className="text-[#1a1a1a] es-numeric bg-[#f0f9ff]/40">
+                      <div className="font-bold text-[#00428c]">
+                        最大延床 {maxFloorArea.toLocaleString('ja-JP')}㎡ / レンタブル約{' '}
+                        {rentableArea.toLocaleString('ja-JP')}㎡
+                        <span className="ml-1 text-[10px] font-normal text-[#4d4d4d]">(82%)</span>
+                      </div>
+                      <div className="text-[11px] text-[#4d4d4d] mt-0.5">
+                        {maxBldgArea !== null && `最大建築 ${maxBldgArea.toLocaleString('ja-JP')}㎡`}
+                        {maxBldgArea !== null && farUtilPct !== null && ' ・ '}
+                        {farUtilPct !== null && `現況容積消化率 ${farUtilPct}%`}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })()}
+            <tr>
               <th className="text-left font-bold text-[#4d4d4d] bg-[#f2f2f2]">P10 / DCF理論</th>
               <td className="text-[#1a1a1a] es-numeric">
                 {item.evaluation.p10PriceMan
@@ -1048,6 +1150,78 @@ function HybridDailyFeedContent() {
             </tr>
           </tbody>
         </table>
+
+        {/* DCF Valuation Breakdown (collapsible in detail pane) */}
+        {item.evaluation.dcfPriceMan && item.evaluation.dcfPriceMan > 0 && (() => {
+          const dcfMan = item.evaluation.dcfPriceMan;
+          const netYield = item.evaluation.expectedNetYieldPct ?? item.grossYieldPct ?? 6.5;
+          const grossYield = item.grossYieldPct ?? Number((netYield / 0.8).toFixed(1));
+          const discountRate = Math.max(0.03, (netYield + 0.4) / 100);
+          const estAnnualNoiMan = Math.round(dcfMan * (netYield / 100));
+          const estAnnualGrossMan = Math.round(dcfMan * (grossYield / 100));
+          const opexPct = grossYield > 0 ? Math.max(0, Math.round((1 - netYield / grossYield) * 100)) : 20;
+          // 10-year PV of NOI annuity + PV of terminal value (net of 3.5% selling cost)
+          const annuityFactor = (1 - Math.pow(1 + discountRate, -10)) / discountRate;
+          const pvNoiMan = Math.min(dcfMan, Math.round(estAnnualNoiMan * annuityFactor));
+          const pvExitMan = Math.max(0, dcfMan - pvNoiMan);
+          const noiSharePct = Math.round((pvNoiMan / dcfMan) * 100);
+          const exitSharePct = Math.max(0, 100 - noiSharePct);
+          const diffPct = item.priceMan > 0 ? Math.round(((dcfMan - item.priceMan) / item.priceMan) * 100) : 0;
+
+          return (
+            <details className="rounded-lg border border-[#0066be] bg-[#f0f9ff]/60 overflow-hidden">
+              <summary className="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-[13px] font-bold text-[#00428c] cursor-pointer hover:bg-[#f0f9ff]">
+                <span>DCF理論価格の内訳（{dcfMan.toLocaleString('ja-JP')}万円）</span>
+                <span className="inline-flex items-center gap-1.5 shrink-0">
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold es-numeric ${
+                    diffPct >= 0
+                      ? 'bg-[#e6f5ec] border border-[#1d8b56] text-[#115a36]'
+                      : 'bg-[#fbf5e0] border border-[#927200] text-[#8b3200]'
+                  }`}>
+                    売出比 {diffPct >= 0 ? `+${diffPct}%` : `${diffPct}%`}
+                  </span>
+                  <ChevronDown className="w-4 h-4 shrink-0" />
+                </span>
+              </summary>
+              <div className="px-3 pb-3 pt-1 space-y-2.5 text-[12px] text-[#1a1a1a] bg-white border-t border-[#0066be]/30">
+                <div className="grid grid-cols-2 gap-2 es-numeric">
+                  <div className="p-2 rounded bg-[#f2f2f2] border border-[#d4d4d4]">
+                    <div className="text-[10px] font-bold text-[#4d4d4d]">想定年間賃料 / 純収益(NOI)</div>
+                    <div className="text-[13px] font-bold mt-0.5">
+                      {estAnnualGrossMan.toLocaleString('ja-JP')}万 / {estAnnualNoiMan.toLocaleString('ja-JP')}万
+                    </div>
+                  </div>
+                  <div className="p-2 rounded bg-[#f2f2f2] border border-[#d4d4d4]">
+                    <div className="text-[10px] font-bold text-[#4d4d4d]">期待表面 / 実質利回り (経費率)</div>
+                    <div className="text-[13px] font-bold mt-0.5">
+                      {grossYield.toFixed(1)}% / {netYield.toFixed(1)}% ({opexPct}%)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold es-numeric">
+                    <span className="text-[#00428c]">10年純収益PV: {pvNoiMan.toLocaleString('ja-JP')}万 ({noiSharePct}%)</span>
+                    <span className="text-[#5109ad]">10年後出口PV: {pvExitMan.toLocaleString('ja-JP')}万 ({exitSharePct}%)</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full overflow-hidden flex border border-[#7f7f7f]">
+                    <div style={{ width: `${noiSharePct}%` }} className="bg-[#00428c]" />
+                    <div style={{ width: `${exitSharePct}%` }} className="bg-[#5109ad]" />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#4d4d4d] pt-1 border-t border-[#e6e6e6]">
+                  <span className="es-numeric">前提: 10年保有・割引率 {(discountRate * 100).toFixed(2)}%・売却諸費 3.5%</span>
+                  {isOwner && (
+                    <Link href="/settings/valuation" className="text-[#00118f] underline font-bold shrink-0">
+                      モデル前提を見る
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </details>
+          );
+        })()}
 
         {/* Public / Member CTA Row */}
         <div className="flex flex-wrap items-center gap-2">
