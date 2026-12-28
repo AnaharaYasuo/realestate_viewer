@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import type { AllowlistEntry, UserSession } from '@/types/realestate';
 import { formatDateShort } from '@/lib/formatters';
+import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
 interface AllowlistAdminViewProps {
   sessionToken: string;
@@ -30,18 +31,20 @@ export default function AllowlistAdminView({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/allowlist', {
-        headers: { Authorization: `Bearer ${sessionToken}` },
-        cache: 'no-store',
+      await withBlockingLoad('許可リストを読み込み中...', async () => {
+        const res = await fetch('/api/admin/allowlist', {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || '許可リストの取得に失敗しました。');
+          return;
+        }
+        setEntries(data.entries || []);
+        setCanManage(Boolean(data.canManage));
+        setManagedBy(data.managedBy === 'gcp_iap' ? 'gcp_iap' : 'preview_memory');
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || '許可リストの取得に失敗しました。');
-        return;
-      }
-      setEntries(data.entries || []);
-      setCanManage(Boolean(data.canManage));
-      setManagedBy(data.managedBy === 'gcp_iap' ? 'gcp_iap' : 'preview_memory');
     } catch {
       setError('サーバーとの通信に失敗しました。');
     } finally {
@@ -59,23 +62,25 @@ export default function AllowlistAdminView({
     setError(null);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/admin/allowlist', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${sessionToken}`,
-        },
-        body: JSON.stringify({ email: newEmail.trim(), role: newRole, note: newNote.trim() }),
+      await withBlockingLoad('許可アカウントを登録中...', async () => {
+        const res = await fetch('/api/admin/allowlist', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessionToken}`,
+          },
+          body: JSON.stringify({ email: newEmail.trim(), role: newRole, note: newNote.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || 'アカウントの追加に失敗しました。');
+          return;
+        }
+        setEntries(data.entries || []);
+        setNewEmail('');
+        setNewNote('');
+        setStatusMessage(`${data.entry.email} を許可リストへ登録しました。`);
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'アカウントの追加に失敗しました。');
-        return;
-      }
-      setEntries(data.entries || []);
-      setNewEmail('');
-      setNewNote('');
-      setStatusMessage(`${data.entry.email} を許可リストへ登録しました。`);
     } catch {
       setError('追加リクエストの送信に失敗しました。');
     } finally {
@@ -87,17 +92,19 @@ export default function AllowlistAdminView({
     setError(null);
     setStatusMessage(null);
     try {
-      const res = await fetch(`/api/admin/allowlist?email=${encodeURIComponent(email)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${sessionToken}` },
+      await withBlockingLoad('許可アカウントを削除中...', async () => {
+        const res = await fetch(`/api/admin/allowlist?email=${encodeURIComponent(email)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || 'アカウントの削除に失敗しました。');
+          return;
+        }
+        setEntries(data.entries || []);
+        setStatusMessage(`${email} を許可リストから削除しました（既存セッションも即時失効）。`);
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'アカウントの削除に失敗しました。');
-        return;
-      }
-      setEntries(data.entries || []);
-      setStatusMessage(`${email} を許可リストから削除しました（既存セッションも即時失効）。`);
     } catch {
       setError('削除リクエストの送信に失敗しました。');
     }

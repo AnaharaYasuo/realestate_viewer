@@ -37,6 +37,7 @@ import {
   evaluateProfileQualification,
   inferLoanTermYears,
 } from '@/lib/domain/financeCalc';
+import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
 export type ApiMode = 'mock' | 'live';
 
@@ -424,63 +425,65 @@ export class EstateScopeApiClient {
       };
     }
 
-    try {
-      const headers = authHeaders(this.sessionToken);
-      const [allRes, dailyRes] = await Promise.all([
-        fetch('/api/backend/viewer/properties?limit=200', { headers, cache: 'no-store' }),
-        fetch('/api/backend/viewer/properties?recommended_only=true&limit=100', {
-          headers,
-          cache: 'no-store',
-        }).catch(() => null),
-      ]);
+    return withBlockingLoad('物件データを読み込み中...', async () => {
+      try {
+        const headers = authHeaders(this.sessionToken);
+        const [allRes, dailyRes] = await Promise.all([
+          fetch('/api/backend/viewer/properties?limit=200', { headers, cache: 'no-store' }),
+          fetch('/api/backend/viewer/properties?recommended_only=true&limit=100', {
+            headers,
+            cache: 'no-store',
+          }).catch(() => null),
+        ]);
 
-      if (!allRes.ok) {
-        const err = (await allRes.json().catch(() => ({}))) as { error?: string };
+        if (!allRes.ok) {
+          const err = (await allRes.json().catch(() => ({}))) as { error?: string };
+          return {
+            feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
+            usedFallbackMock: true,
+            errorMessage:
+              err.error ||
+              `本番 API が HTTP ${allRes.status} を返したためモックデータへフォールバックしました。`,
+          };
+        }
+
+        const data = (await allRes.json()) as {
+          items?: Array<Record<string, unknown>>;
+          syncedAt?: string;
+        };
+        const dailyData = dailyRes?.ok
+          ? ((await dailyRes.json().catch(() => ({}))) as {
+              items?: Array<Record<string, unknown>>;
+            })
+          : { items: [] };
+
+        const mergedById = new Map<number, ViewerPropertyItem>();
+        (data.items || []).forEach((raw, idx) => {
+          const item = normalizeViewerProperty(raw, idx, profile, triageMap[Number(raw.id)]);
+          mergedById.set(item.id, item);
+        });
+        (dailyData.items || []).forEach((raw, idx) => {
+          const item = normalizeViewerProperty(
+            { ...raw, isDailyPick: true },
+            idx,
+            profile,
+            triageMap[Number(raw.id)]
+          );
+          const existing = mergedById.get(item.id);
+          mergedById.set(item.id, existing ? { ...existing, ...item, isDailyPick: true } : item);
+        });
+
+        const feed = applyProfileAndTriage(Array.from(mergedById.values()), profile, triageMap);
+        feed.syncedAt = data.syncedAt || feed.syncedAt;
+        return { feed, usedFallbackMock: false };
+      } catch {
         return {
           feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
           usedFallbackMock: true,
-          errorMessage:
-            err.error ||
-            `本番 API が HTTP ${allRes.status} を返したためモックデータへフォールバックしました。`,
+          errorMessage: '本番 API への接続に失敗したためモックデータで表示しています。',
         };
       }
-
-      const data = (await allRes.json()) as {
-        items?: Array<Record<string, unknown>>;
-        syncedAt?: string;
-      };
-      const dailyData = dailyRes?.ok
-        ? ((await dailyRes.json().catch(() => ({}))) as {
-            items?: Array<Record<string, unknown>>;
-          })
-        : { items: [] };
-
-      const mergedById = new Map<number, ViewerPropertyItem>();
-      (data.items || []).forEach((raw, idx) => {
-        const item = normalizeViewerProperty(raw, idx, profile, triageMap[Number(raw.id)]);
-        mergedById.set(item.id, item);
-      });
-      (dailyData.items || []).forEach((raw, idx) => {
-        const item = normalizeViewerProperty(
-          { ...raw, isDailyPick: true },
-          idx,
-          profile,
-          triageMap[Number(raw.id)]
-        );
-        const existing = mergedById.get(item.id);
-        mergedById.set(item.id, existing ? { ...existing, ...item, isDailyPick: true } : item);
-      });
-
-      const feed = applyProfileAndTriage(Array.from(mergedById.values()), profile, triageMap);
-      feed.syncedAt = data.syncedAt || feed.syncedAt;
-      return { feed, usedFallbackMock: false };
-    } catch {
-      return {
-        feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
-        usedFallbackMock: true,
-        errorMessage: '本番 API への接続に失敗したためモックデータで表示しています。',
-      };
-    }
+    });
   }
 
   async countPropertiesForProfile(
@@ -488,18 +491,22 @@ export class EstateScopeApiClient {
     currentItems: ViewerPropertyItem[]
   ): Promise<PropertyCountResponse> {
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
-      try {
-        const res = await fetch('/api/backend/viewer/properties/count', {
-          method: 'POST',
-          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ profile }),
-        });
-        if (res.ok) {
-          return (await res.json()) as PropertyCountResponse;
+      const remoteCount = await withBlockingLoad('該当件数を集計中...', async () => {
+        try {
+          const res = await fetch('/api/backend/viewer/properties/count', {
+            method: 'POST',
+            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profile }),
+          });
+          if (res.ok) {
+            return (await res.json()) as PropertyCountResponse;
+          }
+        } catch {
+          // Phase 1 endpoint not deployed yet -> compute deterministically over loaded dataset
         }
-      } catch {
-        // Phase 1 endpoint not deployed yet -> compute deterministically over loaded dataset
-      }
+        return null;
+      });
+      if (remoteCount) return remoteCount;
     }
 
     const active = currentItems.filter((i) => i.isPublished);
@@ -525,20 +532,24 @@ export class EstateScopeApiClient {
     live: boolean;
   }> {
     if (this.mode === 'live') {
-      try {
-        const res = await fetch('/api/backend/viewer/tax-profile/schema', {
-          headers: authHeaders(this.sessionToken),
-          cache: 'no-store',
-        });
-        if (res.ok) {
-          const data = (await res.json()) as TaxProfileSchemaResponse;
-          if (data?.schema?.fields) {
-            return { data, live: true };
+      const liveRes = await withBlockingLoad('税務シミュレーション設定を読み込み中...', async () => {
+        try {
+          const res = await fetch('/api/backend/viewer/tax-profile/schema', {
+            headers: authHeaders(this.sessionToken),
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const data = (await res.json()) as TaxProfileSchemaResponse;
+            if (data?.schema?.fields) {
+              return { data, live: true };
+            }
           }
+        } catch {
+          // fall through to mock schema
         }
-      } catch {
-        // fall through to mock schema
-      }
+        return null;
+      });
+      if (liveRes) return liveRes;
     }
     return { data: MOCK_TAX_PROFILE_SCHEMA, live: false };
   }
@@ -555,21 +566,25 @@ export class EstateScopeApiClient {
     }
   ): Promise<{ data: TaxSimulateResponse; live: boolean }> {
     if (this.mode === 'live') {
-      try {
-        const res = await fetch('/api/backend/viewer/tax-simulate', {
-          method: 'POST',
-          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
-          body: JSON.stringify(req),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as TaxSimulateResponse;
-          if (data?.simulation) {
-            return { data, live: true };
+      const liveRes = await withBlockingLoad('税務・キャッシュフローを試算中...', async () => {
+        try {
+          const res = await fetch('/api/backend/viewer/tax-simulate', {
+            method: 'POST',
+            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            body: JSON.stringify(req),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as TaxSimulateResponse;
+            if (data?.simulation) {
+              return { data, live: true };
+            }
           }
+        } catch {
+          // fall through to deterministic local fallback
         }
-      } catch {
-        // fall through to deterministic local fallback
-      }
+        return null;
+      });
+      if (liveRes) return liveRes;
     }
 
     const acq = (req.profile_override?.acquisition_scheme ?? {}) as Record<string, number>;
@@ -639,22 +654,26 @@ export class EstateScopeApiClient {
     }
 
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
-      try {
-        const res = await fetch(`/api/backend/viewer/briefs/${item.id}`, {
-          method: forceRegenerate ? 'POST' : 'GET',
-          headers: authHeaders(this.sessionToken),
-        });
-        if (res.ok) {
-          const brief = (await res.json()) as AiInvestmentBrief;
-          if (brief?.evaluationId) {
-            cachedMap[item.id] = brief;
-            saveLocalBriefsMap(cachedMap);
-            return brief;
+      const liveBrief = await withBlockingLoad('AI投資ブリーフを生成中...', async () => {
+        try {
+          const res = await fetch(`/api/backend/viewer/briefs/${item.id}`, {
+            method: forceRegenerate ? 'POST' : 'GET',
+            headers: authHeaders(this.sessionToken),
+          });
+          if (res.ok) {
+            const brief = (await res.json()) as AiInvestmentBrief;
+            if (brief?.evaluationId) {
+              cachedMap[item.id] = brief;
+              saveLocalBriefsMap(cachedMap);
+              return brief;
+            }
           }
+        } catch {
+          // Phase 2 endpoint not live yet -> synthesize deterministically
         }
-      } catch {
-        // Phase 2 endpoint not live yet -> synthesize deterministically
-      }
+        return null;
+      });
+      if (liveBrief) return liveBrief;
     }
 
     const brief = synthesizeAiBrief(item, profile);
@@ -689,119 +708,125 @@ export class EstateScopeApiClient {
     return note;
   }
 
+  private parseSecondOpinionUrlPayload(data: {
+    data_source?: string;
+    property_type?: string;
+    property_info?: Record<string, unknown>;
+    prediction?: Record<string, unknown>;
+  }) {
+    const info = data.property_info || {};
+    const pred = data.prediction || {};
+    const st = info.station1 || info.stationName;
+    const walk = info.railwayWalkMinute1 || info.walkMinute;
+    const rawPrice = normalizeYenToMan(info.price);
+    const askingPriceMan = rawPrice > 0 ? rawPrice : 5000;
+    const rawRent = Number(pred.estimated_annual_rent ?? info.annualRent ?? 0);
+    let annualRentMan = Math.round(askingPriceMan * 0.072 * 10) / 10;
+    if (rawRent >= 10_000) {
+      annualRentMan = Math.round((rawRent / 10_000) * 10) / 10;
+    } else if (rawRent > 0) {
+      annualRentMan = rawRent;
+    }
+    const fallbackGross =
+      askingPriceMan > 0 ? Math.round((annualRentMan / askingPriceMan) * 1000) / 10 : null;
+    const expectedGrossYieldPct = Number(pred.expected_gross_yield) || fallbackGross;
+    const expectedNetYieldPct =
+      Number(pred.expected_net_yield) ||
+      (expectedGrossYieldPct ? Math.round(expectedGrossYieldPct * 0.82 * 10) / 10 : null);
+    let ageYears: number | null = 20;
+    if (typeof info.chikunengetsuStr === 'string') {
+      const m = info.chikunengetsuStr.match(/(19\d{2}|20\d{2})/);
+      if (m) ageYears = Math.max(0, new Date().getFullYear() - Number(m[1]));
+    }
+    return {
+      dataSource: data.data_source || 'realestate_api',
+      propertyType: normalizePropertyCategory(data.property_type || info.propertyType),
+      propertyName: String(info.propertyName || info.property_name || info.address || 'URL査定物件'),
+      address: String(info.address || '住所未取得'),
+      stationSummary: st ? `${String(st)} 徒歩${walk ?? '?'}分` : String(info.traffic || '—'),
+      structure: String(info.kouzou || info.structure || '鉄骨造'),
+      askingPriceMan,
+      annualRentMan,
+      predictedPriceMan:
+        Number(pred.second_stage_predicted_price ?? pred.first_stage_predicted_price) || null,
+      dcfPriceMan: Number(pred.dcf_theoretical_price) || null,
+      expectedGrossYieldPct,
+      expectedNetYieldPct,
+      ageYears,
+      units: Number(info.soukosu) || 8,
+    };
+  }
+
   async runSecondOpinionByUrl(params: {
     url: string;
     profile: SearchProfile;
     forceRefresh?: boolean;
     onStage?: (stageIndex: number) => void;
   }): Promise<SecondOpinionResult> {
-    params.onStage?.(0);
-    let dataSource = 'mock_estimator';
-    let propertyName = '個別URL査定物件';
-    let address = '東京都練馬区（URL取得）';
-    let stationSummary = '最寄駅確認中';
-    let structure = '鉄骨造';
-    let ageYears: number | null = 20;
-    let units: number | null = 8;
-    let propertyType = normalizePropertyCategory('invest_apartment');
-    let askingPriceMan = 6800;
-    let annualRentMan = 510;
-    let predictedPriceMan: number | null = 7950;
-    let dcfPriceMan: number | null = 7420;
-    let expectedGrossYieldPct: number | null = 7.5;
-    let expectedNetYieldPct: number | null = 6.1;
-
-    if (this.mode === 'live') {
-      params.onStage?.(1);
-      const res = await fetch('/api/backend/evaluation/predict-by-url', {
-        method: 'POST',
-        headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: params.url.trim(),
-          force_refresh: Boolean(params.forceRefresh),
-          interior_score: 3.0,
-          layout_score: 3.0,
-          property_type: null,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        success?: boolean;
-        data_source?: string;
-        property_type?: string;
-        property_info?: Record<string, unknown>;
-        prediction?: Record<string, unknown>;
-        message?: string;
-        error?: string;
+    return withBlockingLoad('URL査定・AI診断を実行中...', async () => {
+      params.onStage?.(0);
+      let parsed = {
+        dataSource: 'mock_estimator',
+        propertyName: '個別URL査定物件',
+        address: '東京都練馬区（URL取得）',
+        stationSummary: '最寄駅確認中',
+        structure: '鉄骨造',
+        ageYears: 20 as number | null,
+        units: 8 as number | null,
+        propertyType: normalizePropertyCategory('invest_apartment'),
+        askingPriceMan: 6800,
+        annualRentMan: 510,
+        predictedPriceMan: 7950 as number | null,
+        dcfPriceMan: 7420 as number | null,
+        expectedGrossYieldPct: 7.5 as number | null,
+        expectedNetYieldPct: 6.1 as number | null,
       };
-      if (!res.ok || data.success === false) {
-        throw new Error(
-          data.message || data.error || `URL査定 API が HTTP ${res.status} を返しました。`
-        );
+
+      if (this.mode === 'live') {
+        params.onStage?.(1);
+        const res = await fetch('/api/backend/evaluation/predict-by-url', {
+          method: 'POST',
+          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: params.url.trim(),
+            force_refresh: Boolean(params.forceRefresh),
+            interior_score: 3.0,
+            layout_score: 3.0,
+            property_type: null,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          success?: boolean;
+          data_source?: string;
+          property_type?: string;
+          property_info?: Record<string, unknown>;
+          prediction?: Record<string, unknown>;
+          message?: string;
+          error?: string;
+        };
+        if (!res.ok || data.success === false) {
+          throw new Error(
+            data.message || data.error || `URL査定 API が HTTP ${res.status} を返しました。`
+          );
+        }
+
+        params.onStage?.(2);
+        parsed = this.parseSecondOpinionUrlPayload(data);
+      } else {
+        await new Promise((r) => setTimeout(r, 250));
+        params.onStage?.(1);
+        await new Promise((r) => setTimeout(r, 250));
+        params.onStage?.(2);
+        parsed.propertyName = `URL査定候補（${new URL(params.url).hostname}）`;
       }
 
-      params.onStage?.(2);
-      const info = data.property_info || {};
-      const pred = data.prediction || {};
-      dataSource = data.data_source || 'realestate_api';
-      propertyType = normalizePropertyCategory(data.property_type || info.propertyType);
-      propertyName = String(
-        info.propertyName || info.property_name || info.address || 'URL査定物件'
-      );
-      address = String(info.address || '住所未取得');
-      const st = info.station1 || info.stationName;
-      const walk = info.railwayWalkMinute1 || info.walkMinute;
-      stationSummary = st ? `${String(st)} 徒歩${walk ?? '?'}分` : String(info.traffic || '—');
-      structure = String(info.kouzou || info.structure || '鉄骨造');
-      const rawPrice = normalizeYenToMan(info.price);
-      askingPriceMan = rawPrice > 0 ? rawPrice : 5000;
-      const rawRent = Number(pred.estimated_annual_rent ?? info.annualRent ?? 0);
-      annualRentMan =
-        rawRent >= 10_000
-          ? Math.round((rawRent / 10_000) * 10) / 10
-          : rawRent > 0
-          ? rawRent
-          : Math.round(askingPriceMan * 0.072 * 10) / 10;
-      predictedPriceMan =
-        Number(pred.second_stage_predicted_price ?? pred.first_stage_predicted_price) || null;
-      dcfPriceMan = Number(pred.dcf_theoretical_price) || null;
-      expectedGrossYieldPct =
-        Number(pred.expected_gross_yield) ||
-        (askingPriceMan > 0 ? Math.round((annualRentMan / askingPriceMan) * 1000) / 10 : null);
-      expectedNetYieldPct =
-        Number(pred.expected_net_yield) ||
-        (expectedGrossYieldPct ? Math.round(expectedGrossYieldPct * 0.82 * 10) / 10 : null);
-      if (typeof info.chikunengetsuStr === 'string') {
-        const m = info.chikunengetsuStr.match(/(19\d{2}|20\d{2})/);
-        if (m) ageYears = Math.max(0, new Date().getFullYear() - Number(m[1]));
-      }
-      if (info.soukosu) units = Number(info.soukosu) || units;
-    } else {
-      await new Promise((r) => setTimeout(r, 250));
-      params.onStage?.(1);
-      await new Promise((r) => setTimeout(r, 250));
-      params.onStage?.(2);
-      propertyName = `URL査定候補（${new URL(params.url).hostname}）`;
-    }
-
-    params.onStage?.(3);
-    return this.buildSecondOpinionResult({
-      source: 'url',
-      dataSource,
-      propertyName,
-      pageUrl: params.url.trim(),
-      propertyType,
-      address,
-      stationSummary,
-      structure,
-      ageYears,
-      units,
-      askingPriceMan,
-      annualRentMan,
-      predictedPriceMan,
-      dcfPriceMan,
-      expectedGrossYieldPct,
-      expectedNetYieldPct,
-      profile: params.profile,
+      params.onStage?.(3);
+      return this.buildSecondOpinionResult({
+        source: 'url',
+        pageUrl: params.url.trim(),
+        profile: params.profile,
+        ...parsed,
+      });
     });
   }
 
@@ -820,86 +845,88 @@ export class EstateScopeApiClient {
     buildingAreaM2: number;
     profile: SearchProfile;
   }): Promise<SecondOpinionResult> {
-    let dataSource = 'mock_estimator';
-    let predictedPriceMan: number | null = Math.round(params.askingPriceMan * 1.12);
-    let dcfPriceMan: number | null = Math.round((params.annualRentMan * 0.82) / 0.062);
+    return withBlockingLoad('手動条件で査定を実行中...', async () => {
+      let dataSource = 'mock_estimator';
+      let predictedPriceMan: number | null = Math.round(params.askingPriceMan * 1.12);
+      let dcfPriceMan: number | null = Math.round((params.annualRentMan * 0.82) / 0.062);
 
-    const grossYield =
-      params.askingPriceMan > 0
-        ? Math.round((params.annualRentMan / params.askingPriceMan) * 1000) / 10
-        : 0;
+      const grossYield =
+        params.askingPriceMan > 0
+          ? Math.round((params.annualRentMan / params.askingPriceMan) * 1000) / 10
+          : 0;
 
-    if (this.mode === 'live') {
-      try {
-        const res = await fetch(`/api/backend/evaluation/predict/${params.propertyType}`, {
-          method: 'POST',
-          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            property: {
-              address: params.address,
-              station1: params.station,
-              tatemonoMenseki: params.buildingAreaM2,
-              tochiMenseki: params.landAreaM2,
-              senyuMenseki: params.buildingAreaM2,
-              chikunengetsuStr: `${params.builtYear}年1月`,
-              railwayWalkMinute1: params.walkMin,
-              kouzou: params.structure,
-              grossYield,
-              annualRent: Math.round(params.annualRentMan * 10_000),
-              price: Math.round(params.askingPriceMan * 10_000),
-            },
-            property_data: {
-              address: params.address,
-              station1: params.station,
-              tatemonoMenseki: params.buildingAreaM2,
-              tochiMenseki: params.landAreaM2,
-              chikunengetsuStr: `${params.builtYear}年1月`,
-              railwayWalkMinute1: params.walkMin,
-              kouzou: params.structure,
-              grossYield,
-              annualRent: Math.round(params.annualRentMan * 10_000),
-            },
-            interior_score: 3.0,
-            layout_score: 3.0,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as Record<string, unknown>;
-          dataSource = 'realestate_api';
-          predictedPriceMan =
-            Number(data.second_stage_predicted_price ?? data.first_stage_predicted_price) ||
-            predictedPriceMan;
-          if (Number(data.dcf_theoretical_price)) {
-            dcfPriceMan = Number(data.dcf_theoretical_price);
+      if (this.mode === 'live') {
+        try {
+          const res = await fetch(`/api/backend/evaluation/predict/${params.propertyType}`, {
+            method: 'POST',
+            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              property: {
+                address: params.address,
+                station1: params.station,
+                tatemonoMenseki: params.buildingAreaM2,
+                tochiMenseki: params.landAreaM2,
+                senyuMenseki: params.buildingAreaM2,
+                chikunengetsuStr: `${params.builtYear}年1月`,
+                railwayWalkMinute1: params.walkMin,
+                kouzou: params.structure,
+                grossYield,
+                annualRent: Math.round(params.annualRentMan * 10_000),
+                price: Math.round(params.askingPriceMan * 10_000),
+              },
+              property_data: {
+                address: params.address,
+                station1: params.station,
+                tatemonoMenseki: params.buildingAreaM2,
+                tochiMenseki: params.landAreaM2,
+                chikunengetsuStr: `${params.builtYear}年1月`,
+                railwayWalkMinute1: params.walkMin,
+                kouzou: params.structure,
+                grossYield,
+                annualRent: Math.round(params.annualRentMan * 10_000),
+              },
+              interior_score: 3.0,
+              layout_score: 3.0,
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as Record<string, unknown>;
+            dataSource = 'realestate_api';
+            predictedPriceMan =
+              Number(data.second_stage_predicted_price ?? data.first_stage_predicted_price) ||
+              predictedPriceMan;
+            if (Number(data.dcf_theoretical_price)) {
+              dcfPriceMan = Number(data.dcf_theoretical_price);
+            }
           }
+        } catch {
+          // keep deterministic fallback
         }
-      } catch {
-        // keep deterministic fallback
       }
-    }
 
-    const mappedCategory = normalizePropertyCategory(
-      params.propertyType === 'apartment' ? 'invest_apartment' : params.propertyType
-    );
+      const mappedCategory = normalizePropertyCategory(
+        params.propertyType === 'apartment' ? 'invest_apartment' : params.propertyType
+      );
 
-    return this.buildSecondOpinionResult({
-      source: 'manual',
-      dataSource,
-      propertyName: params.propertyName || `${params.address} 査定物件`,
-      pageUrl: '',
-      propertyType: mappedCategory,
-      address: params.address,
-      stationSummary: `${params.station || '最寄駅'} 徒歩${params.walkMin}分`,
-      structure: params.structure,
-      ageYears: Math.max(0, new Date().getFullYear() - params.builtYear),
-      units: params.units,
-      askingPriceMan: params.askingPriceMan,
-      annualRentMan: params.annualRentMan,
-      predictedPriceMan,
-      dcfPriceMan,
-      expectedGrossYieldPct: grossYield,
-      expectedNetYieldPct: Math.round(grossYield * 0.82 * 10) / 10,
-      profile: params.profile,
+      return this.buildSecondOpinionResult({
+        source: 'manual',
+        dataSource,
+        propertyName: params.propertyName || `${params.address} 査定物件`,
+        pageUrl: '',
+        propertyType: mappedCategory,
+        address: params.address,
+        stationSummary: `${params.station || '最寄駅'} 徒歩${params.walkMin}分`,
+        structure: params.structure,
+        ageYears: Math.max(0, new Date().getFullYear() - params.builtYear),
+        units: params.units,
+        askingPriceMan: params.askingPriceMan,
+        annualRentMan: params.annualRentMan,
+        predictedPriceMan,
+        dcfPriceMan,
+        expectedGrossYieldPct: grossYield,
+        expectedNetYieldPct: Math.round(grossYield * 0.82 * 10) / 10,
+        profile: params.profile,
+      });
     });
   }
 
@@ -1073,20 +1100,24 @@ export class EstateScopeApiClient {
     live: boolean;
   }> {
     if (this.mode === 'live') {
-      try {
-        const res = await fetch('/api/backend/viewer/recommendation-filters', {
-          headers: authHeaders(this.sessionToken),
-          cache: 'no-store',
-        });
-        if (res.ok) {
-          const data = (await res.json()) as RecommendationFiltersResponse;
-          if (data?.config?.common && data?.config?.categories) {
-            return { data, live: true };
+      const liveRes = await withBlockingLoad('ピックアップフィルタ設定を読み込み中...', async () => {
+        try {
+          const res = await fetch('/api/backend/viewer/recommendation-filters', {
+            headers: authHeaders(this.sessionToken),
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const data = (await res.json()) as RecommendationFiltersResponse;
+            if (data?.config?.common && data?.config?.categories) {
+              return { data, live: true };
+            }
           }
+        } catch {
+          // fall back to local mock
         }
-      } catch {
-        // fall back to local mock
-      }
+        return null;
+      });
+      if (liveRes) return liveRes;
     }
 
     const stored = readLocalJson<RecommendationFiltersResponse | null>(LS_REC_FILTERS_KEY, null);
@@ -1123,46 +1154,51 @@ export class EstateScopeApiClient {
     }
 
     if (this.mode === 'live') {
-      try {
-        const res = await fetch('/api/backend/viewer/recommendation-filters', {
-          method: params.method,
-          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        if (res.status === 409) {
-          const actualVersion = Number(
-            body.actual_version ?? body.current_version ?? params.expectedVersion + 1
-          );
-          return {
-            ok: false,
-            conflict: {
-              expected_version: params.expectedVersion,
-              actual_version: actualVersion,
-              message:
+      const label = params.reset
+        ? 'ピックアップフィルタをデフォルトへ初期化中...'
+        : 'ピックアップフィルタ設定を保存中...';
+      return withBlockingLoad(label, async () => {
+        try {
+          const res = await fetch('/api/backend/viewer/recommendation-filters', {
+            method: params.method,
+            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          if (res.status === 409) {
+            const actualVersion = Number(
+              body.actual_version ?? body.current_version ?? params.expectedVersion + 1
+            );
+            return {
+              ok: false,
+              conflict: {
+                expected_version: params.expectedVersion,
+                actual_version: actualVersion,
+                message:
+                  typeof body.detail === 'string'
+                    ? body.detail
+                    : typeof body.error === 'string'
+                    ? body.error
+                    : `送信予定 expected_version=${params.expectedVersion} ≠ DB最新 actual_version=${actualVersion} — 最新設定を再読込してください`,
+              },
+            };
+          }
+          if (!res.ok) {
+            return {
+              ok: false,
+              error:
                 typeof body.detail === 'string'
                   ? body.detail
                   : typeof body.error === 'string'
                   ? body.error
-                  : `送信予定 expected_version=${params.expectedVersion} ≠ DB最新 actual_version=${actualVersion} — 最新設定を再読込してください`,
-            },
-          };
+                  : `保存に失敗しました (HTTP ${res.status})`,
+            };
+          }
+          return { ok: true, data: body as unknown as RecommendationFiltersResponse, live: true };
+        } catch {
+          return { ok: false, error: 'バックエンド API との通信に失敗しました。' };
         }
-        if (!res.ok) {
-          return {
-            ok: false,
-            error:
-              typeof body.detail === 'string'
-                ? body.detail
-                : typeof body.error === 'string'
-                ? body.error
-                : `保存に失敗しました (HTTP ${res.status})`,
-          };
-        }
-        return { ok: true, data: body as unknown as RecommendationFiltersResponse, live: true };
-      } catch {
-        return { ok: false, error: 'バックエンド API との通信に失敗しました。' };
-      }
+      });
     }
 
     // Mock mode: full optimistic-locking & reset/patch simulation in localStorage

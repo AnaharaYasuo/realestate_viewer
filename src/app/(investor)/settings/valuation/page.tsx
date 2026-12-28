@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Calculator, Cpu, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
+import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
 interface ValuationModelConfig {
   dcf: {
@@ -85,18 +86,20 @@ export default function ValuationModelSettingsPage() {
   const loadConfig = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/backend/viewer/valuation-model-config', {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = (await res.json()) as Partial<ValuationModelConfig>;
-        if (data.dcf && data.ml) {
-          setConfig(data as ValuationModelConfig);
-          setSource('live');
-          return;
+      await withBlockingLoad('査定・DCF・MLモデル設定を読み込み中...', async () => {
+        const res = await fetch('/api/backend/viewer/valuation-model-config', {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = (await res.json()) as Partial<ValuationModelConfig>;
+          if (data.dcf && data.ml) {
+            setConfig(data as ValuationModelConfig);
+            setSource('live');
+            return;
+          }
         }
-      }
-      setSource('default');
+        setSource('default');
+      });
     } catch {
       setSource('default');
     } finally {

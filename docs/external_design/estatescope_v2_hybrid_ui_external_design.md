@@ -145,7 +145,38 @@
 
 ---
 
-## 9. 外部 AI セカンドオピニオン連携＆相談テンプレート切替 (Issue #37)
+## 9. API 通信中ブロッキング・ローディングオーバーレイ仕様 (Issue #36)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 追加ノード）**:
+  - `15_Desktop_API通信中ブロッキングローディング状態` (`node_16202363198124470731`)
+  - `15m_Mobile_API通信中ブロッキングローディング状態` (`node_11080516165174999518`)
+- **参照カウント方式トラッカー（`src/lib/api/loadingTracker.ts`）**:
+  - `beginBlockingLoad(label)` / `withBlockingLoad(label, task)` / `useBlockingLoadingState()` により、複数の非同期 API 通信が並列実行されても全リクエスト完了（エラー終了含む）までローディング状態を維持し、確実に解除する。
+- **操作ブロックと DADS v2.18.5 アクセシビリティ要件（`src/components/GlobalLoadingOverlay.tsx`, `src/components/investor/InvestorShell.tsx`）**:
+  - ローディング中はルートレイアウトに常設した全画面オーバーレイ（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`）を表示し、高コントラスト枠線（`#00428c` 2px）・ローディングスピナーアイコン・状態テキスト＋操作不可案内を併記する。
+  - `InvestorShell` のメインコンテナへ HTML 標準 `inert` 属性および `aria-busy` を付与し、さらにアクティブフォーカス解除とキー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作をすべてブロックする。
+  - `@media (prefers-reduced-motion: no-preference)` によるオプトイン回転と `@media (forced-colors: active)` 枠線維持に準拠する。
+- **適用範囲**:
+  - `EstateScopeApiClient` 全非同期 API 通信（物件フィード・件数集計・税務スキーマ・税務試算・AI ブリーフ・URL/手動査定・ピックアップフィルタ取得/保存）
+  - `InvestorProvider`（IAP セッション確認・ログアウト）、`AuthModal`、`AllowlistAdminView`、`/settings/valuation`
+
+---
+
+## 10. Stitch ワイヤーフレーム参照・整合チェックの恒久機械ガード (Issue #42)
+
+- **マニフェスト v2 構造（`design_system/stitch_sync.json`）**:
+  - 全 27 画面に Google Stitch 実サーバーから取得した `source_uri`・`etag` および実装ファイル紐付け `code_paths`・必須トークン `required_tokens` を記録。
+- **3 層機械検証（`scripts/stitch_guard.py`）**:
+  1. **マニフェスト＆ETag 整合**: 全画面の必須メタデータ検証、および `--verify-remote` / `--refresh-etags` による Google Stitch MCP v2 実サーバーとの ETag 突合。
+  2. **ルート網羅性**: `src/app/(investor)/**/page.tsx` の全画面が `stitch_sync.json` の `code_paths` に紐づいていることを検証（未登録画面の追加をブロック）。
+  3. **ワイヤーフレーム由来トークン突合**: 各画面の `required_tokens`（DADS キーカラー・必須ラベル・アクセシビリティ属性等）が対応コードに維持されていることを自動検証。
+- **恒久適用ポイント**:
+  - ローカル: `.githooks/pre-push` および `.agents/scripts/hook_guard.py`
+  - CI: `.github/workflows/test.yml`（`python3 scripts/stitch_guard.py --verify-manifest .` および `tests/ci/test_stitch_guard.py`）
+
+---
+
+## 11. 外部 AI セカンドオピニオン連携＆相談テンプレート切替 (Issue #37)
 
 - **デザイン正本（Google Stitch `16852926640442223814` 更新ノード）**:
   - `07d_Desktop_即席セカンドオピニオン (/second-opinion)` (`node_14249539926921805445`)

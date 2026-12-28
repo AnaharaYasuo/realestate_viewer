@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import GlobalLoadingOverlay from '@/components/GlobalLoadingOverlay';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -73,7 +74,10 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Noto+Sans+Mono:wght@400;700&display=swap"
         />
       </head>
-      <body className="min-h-screen bg-[#f2f2f2] text-[#1a1a1a] antialiased">{children}</body>
+      <body className="min-h-screen bg-[#f2f2f2] text-[#1a1a1a] antialiased">
+        {children}
+        <GlobalLoadingOverlay />
+      </body>
     </html>
   );
 }
