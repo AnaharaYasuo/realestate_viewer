@@ -402,10 +402,22 @@ export interface CategoryFilterSettings {
   stage1_quota: number;
   stage2_quota: number;
   min_units: number | null;
+  max_units?: number | null;
   require_units_known: boolean;
   min_price_man: number | null;
   max_price_man: number | null;
   max_price_inclusive: boolean;
+  min_area_per_unit_m2?: number | null;
+  max_area_per_unit_m2?: number | null;
+  min_gross_yield_pct?: number | null;
+  max_gross_yield_pct?: number | null;
+  max_building_age_years?: number | null;
+  min_area_m2?: number | null;
+  max_area_m2?: number | null;
+  min_land_area_m2?: number | null;
+  max_land_area_m2?: number | null;
+  max_monthly_fixed_cost_yen?: number | null;
+  min_maguchi_m?: number | null;
 }
 
 export interface RecommendationFilterConfig {
