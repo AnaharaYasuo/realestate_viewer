@@ -68,3 +68,13 @@
 2. **SonarCloud**: `SONAR_TOKEN`（プロジェクト `AnaharaYasuo_realestate_viewer` / 組織 `anaharayasuo`）
 3. **Snyk**: `SNYK_TOKEN`
 4. **CodeRabbit**: GitHub App の対象リポジトリに `AnaharaYasuo/realestate_viewer` を追加
+
+---
+
+## 6. Stitch-First デザイン変更強制フック (`pre-push`)
+
+UI・デザイン変更（`src/app/**`, `src/components/**`, `design_system/**`, `DESIGN.md`）を行う際は、実装前に Google Stitch（プロジェクト `16852926640442223814`）のワイヤーフレームを更新し、`design_system/stitch_sync.json` に同期記録を残すことを必須とする。
+
+- **機械強制箇所**: `.githooks/pre-push` および `.agents/scripts/hook_guard.py` から `scripts/stitch_guard.py` を呼び出し、UI 関連ファイルに変更があるにもかかわらず `design_system/stitch_sync.json` が未更新のブランチは `git push` を拒否する。
+- **非ビジュアル変更の明示除外**: 見た目・レイアウト変更を伴わないロジック修正のみの場合は、コミットメッセージに `[no-ui-change]` を付与するか `SKIP_STITCH_CHECK=1` を指定してスキップできる。
+

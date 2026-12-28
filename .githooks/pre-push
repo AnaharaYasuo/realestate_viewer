@@ -4,10 +4,19 @@ zero="0000000000000000000000000000000000000000"
 while read local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
   b="${remote_ref#refs/heads/}"
-  case "$b" in main|production) continue ;; esac
+  case "$b" in main|master|production) continue ;; esac
   if ! echo "$b" | grep -Eq '^(feat|fix|chore|docs|refactor|test|perf|ci)-[0-9]+-[a-z0-9-]+$'; then
     echo "ERROR: branch '$b' must match <type>-<issue_num>-<slug> (Issue first)." >&2
     exit 1
+  fi
+  if [ -f "scripts/stitch_guard.py" ]; then
+    base_ref="origin/master"
+    if ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
+      base_ref="origin/main"
+    fi
+    if ! python3 scripts/stitch_guard.py "$base_ref" "$local_sha"; then
+      exit 1
+    fi
   fi
 done
 exit 0
