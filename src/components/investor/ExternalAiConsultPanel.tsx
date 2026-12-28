@@ -31,7 +31,7 @@ export default function ExternalAiConsultPanel({
   context,
   accent = 'owner',
   compact = false,
-}: ExternalAiConsultPanelProps) {
+}: Readonly<ExternalAiConsultPanelProps>) {
   const [templateId, setTemplateId] = useState<ExternalAiTemplateId>('overall');
   const [customNote, setCustomNote] = useState('');
   const [showPreview, setShowPreview] = useState(false);
@@ -70,6 +70,10 @@ export default function ExternalAiConsultPanel({
   const badgeCls = isOwnerAccent
     ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
     : 'bg-[#f0f9ff] border-[#00428c] text-[#00428c]';
+  const recommendedBorderCls = isOwnerAccent
+    ? 'border-2 border-[#5109ad]'
+    : 'border-2 border-[#00428c]';
+  const containerPaddingCls = compact ? 'p-3' : 'p-4';
 
   const copyFullPrompt = async (notice: string, markCopiedButton = false) => {
     try {
@@ -90,7 +94,7 @@ export default function ExternalAiConsultPanel({
   return (
     <section
       aria-label="外部AIで深掘り相談"
-      className="rounded-lg bg-white border border-[#7f7f7f] p-4 space-y-3"
+      className={`rounded-lg bg-white border border-[#7f7f7f] space-y-3 ${containerPaddingCls}`}
     >
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div className="space-y-0.5">
@@ -145,30 +149,22 @@ export default function ExternalAiConsultPanel({
       </div>
 
       {/* 4 Preset-Capable External AI Launchers */}
-      <div
-        className={`grid gap-2 ${
-          compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
-        }`}
-      >
-        {providerLinks.map((provider) => (
-          <a
-            key={provider.id}
-            href={provider.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() =>
-              void copyFullPrompt(
-                `${provider.name} を開きました（詳細版プロンプトもコピー済みです）`
-              )
-            }
-            className={`min-h-[44px] px-3 py-2 rounded-lg border bg-white hover:bg-[#f2f2f2] inline-flex items-center justify-between gap-2 transition-colors ${
-              provider.isRecommended
-                ? isOwnerAccent
-                  ? 'border-2 border-[#5109ad]'
-                  : 'border-2 border-[#00428c]'
-                : 'border-[#4d4d4d]'
-            }`}
-          >
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {providerLinks.map((provider) => {
+          const borderCls = provider.isRecommended ? recommendedBorderCls : 'border-[#4d4d4d]';
+          return (
+            <a
+              key={provider.id}
+              href={provider.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() =>
+                void copyFullPrompt(
+                  `${provider.name} を開きました（詳細版プロンプトもコピー済みです）`
+                )
+              }
+              className={`min-h-[44px] px-3 py-2 rounded-lg border bg-white hover:bg-[#f2f2f2] inline-flex items-center justify-between gap-2 transition-colors ${borderCls}`}
+            >
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className="es-link text-[13px] font-bold truncate">
                 {provider.actionLabel}
@@ -185,8 +181,9 @@ export default function ExternalAiConsultPanel({
               <span>{provider.badge}</span>
               <ExternalLink className="w-3.5 h-3.5 text-[#00118f]" />
             </span>
-          </a>
-        ))}
+            </a>
+          );
+        })}
       </div>
 
       {statusMessage && (

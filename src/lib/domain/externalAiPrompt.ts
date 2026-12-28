@@ -133,19 +133,71 @@ function formatNum(val: number | null | undefined, suffix = ''): string | null {
   return `${val.toLocaleString('ja-JP')}${suffix}`;
 }
 
+function formatSigned(val: number, digits: number, suffix: string): string {
+  const sign = val >= 0 ? '+' : '';
+  return `${sign}${val.toFixed(digits)}${suffix}`;
+}
+
+function formatStationText(
+  stationName: string | null | undefined,
+  walkMin: number | null | undefined,
+  separator = ' '
+): string | null {
+  if (!stationName) return null;
+  if (walkMin === null || walkMin === undefined) return stationName;
+  return `${stationName}${separator}徒歩${walkMin}分`;
+}
+
+function collectPropertyLandmines(item: ViewerPropertyItem): string[] {
+  const landmines: string[] = [];
+  if (item.riskFlags.isUnbuildable) landmines.push('再建築不可・接道リスク');
+  if (item.riskFlags.isLeasehold) landmines.push('借地権（地代・承諾料要確認）');
+  if (item.riskFlags.retainingWallRisk !== 'none') landmines.push('擁壁・がけ条例リスク');
+  if ((item.ageYears ?? 0) >= 28) landmines.push(`築${item.ageYears}年（大規模修繕履歴確認）`);
+  if (item.riskFlags.isAsIsCondition) landmines.push('現況渡し・契約不適合免責');
+  return landmines;
+}
+
+function extractOwnerFinancing(
+  profile: SearchProfile | null | undefined
+): Pick<
+  ExternalAiPropertyContext,
+  'interestRatePct' | 'downPaymentRatioPct' | 'loanTermYears'
+> {
+  if (!profile) {
+    return { interestRatePct: null, downPaymentRatioPct: null, loanTermYears: null };
+  }
+  return {
+    interestRatePct: Math.round(profile.financing.interestRate * 10000) / 100,
+    downPaymentRatioPct: Math.round(profile.financing.downPaymentRatio * 100),
+    loanTermYears: profile.financing.loanTermYears ?? null,
+  };
+}
+
 export function buildExternalAiContextFromProperty(
   item: ViewerPropertyItem,
   profile: SearchProfile | null | undefined,
   includeOwnerContext: boolean
 ): ExternalAiPropertyContext {
-  const landmines: string[] = [];
-  if (includeOwnerContext) {
-    if (item.riskFlags.isUnbuildable) landmines.push('再建築不可・接道リスク');
-    if (item.riskFlags.isLeasehold) landmines.push('借地権（地代・承諾料要確認）');
-    if (item.riskFlags.retainingWallRisk !== 'none') landmines.push('擁壁・がけ条例リスク');
-    if ((item.ageYears ?? 0) >= 28) landmines.push(`築${item.ageYears}年（大規模修繕履歴確認）`);
-    if (item.riskFlags.isAsIsCondition) landmines.push('現況渡し・契約不適合免責');
-  }
+  const ownerFields = includeOwnerContext
+    ? {
+        targetBidPriceMan: item.targetBidPriceMan,
+        targetBidDiscountPct: item.targetBidDiscountPct,
+        annualCfMan: item.evaluation.annualCfMan,
+        dscr: item.evaluation.dscr,
+        ...extractOwnerFinancing(profile),
+        landmineHypotheses: collectPropertyLandmines(item),
+      }
+    : {
+        targetBidPriceMan: null,
+        targetBidDiscountPct: null,
+        annualCfMan: null,
+        dscr: null,
+        interestRatePct: null,
+        downPaymentRatioPct: null,
+        loanTermYears: null,
+        landmineHypotheses: undefined,
+      };
 
   return {
     propertyName: item.propertyName,
@@ -168,21 +220,7 @@ export function buildExternalAiContextFromProperty(
     expectedNetYieldPct: item.evaluation.expectedNetYieldPct,
     sekisanRatioPct: item.evaluation.sekisanRatioPct,
     includeOwnerContext,
-    targetBidPriceMan: includeOwnerContext ? item.targetBidPriceMan : null,
-    targetBidDiscountPct: includeOwnerContext ? item.targetBidDiscountPct : null,
-    annualCfMan: includeOwnerContext ? item.evaluation.annualCfMan : null,
-    dscr: includeOwnerContext ? item.evaluation.dscr : null,
-    interestRatePct:
-      includeOwnerContext && profile
-        ? Math.round(profile.financing.interestRate * 10000) / 100
-        : null,
-    downPaymentRatioPct:
-      includeOwnerContext && profile
-        ? Math.round(profile.financing.downPaymentRatio * 100)
-        : null,
-    loanTermYears:
-      includeOwnerContext && profile ? (profile.financing.loanTermYears ?? null) : null,
-    landmineHypotheses: includeOwnerContext ? landmines : undefined,
+    ...ownerFields,
   };
 }
 
@@ -225,13 +263,7 @@ export function buildExternalAiContextFromSecondOpinion(
       linked?.evaluation.annualCfMan ??
       null,
     dscr: linked?.evaluation.dscr ?? null,
-    interestRatePct: profile
-      ? Math.round(profile.financing.interestRate * 10000) / 100
-      : null,
-    downPaymentRatioPct: profile
-      ? Math.round(profile.financing.downPaymentRatio * 100)
-      : null,
-    loanTermYears: profile?.financing.loanTermYears ?? null,
+    ...extractOwnerFinancing(profile),
     landmineHypotheses: result.landmineHypotheses,
     verdictLabel: verdictMap[result.verdict],
   };
@@ -299,21 +331,11 @@ function getTemplateInstructions(templateId: ExternalAiTemplateId): {
   }
 }
 
-export function buildFullAiPrompt(
-  ctx: ExternalAiPropertyContext,
-  templateId: ExternalAiTemplateId,
-  customNote?: string
-): string {
-  const inst = getTemplateInstructions(templateId);
-  const lines: string[] = [inst.fullRole, '', '## 物件概要'];
-
-  lines.push(`- 物件名: ${ctx.propertyName}`);
+function buildOverviewLines(ctx: ExternalAiPropertyContext): string[] {
+  const lines: string[] = [`- 物件名: ${ctx.propertyName}`];
   if (ctx.address) lines.push(`- 所在地: ${ctx.address}`);
-  if (ctx.stationName) {
-    lines.push(
-      `- 最寄駅: ${ctx.stationName}${ctx.walkMin !== null && ctx.walkMin !== undefined ? ` 徒歩${ctx.walkMin}分` : ''}`
-    );
-  }
+  const stationText = formatStationText(ctx.stationName, ctx.walkMin);
+  if (stationText) lines.push(`- 最寄駅: ${stationText}`);
   lines.push(`- 売出価格: ${ctx.askingPriceMan.toLocaleString('ja-JP')}万円`);
   if (ctx.annualRentMan) {
     lines.push(`- 想定年間賃料: ${ctx.annualRentMan.toLocaleString('ja-JP')}万円`);
@@ -328,84 +350,115 @@ export function buildFullAiPrompt(
     ctx.landAreaM2 ? `土地${ctx.landAreaM2}㎡` : null,
     ctx.buildingAreaM2 ? `建物${ctx.buildingAreaM2}㎡` : null,
   ].filter(Boolean);
-  if (specParts.length > 0) {
-    lines.push(`- スペック: ${specParts.join(' / ')}`);
-  }
+  if (specParts.length > 0) lines.push(`- スペック: ${specParts.join(' / ')}`);
   if (ctx.pageUrl && /^https?:\/\//i.test(ctx.pageUrl)) {
     lines.push(`- 参考URL: ${ctx.pageUrl}`);
   }
+  return lines;
+}
 
-  const evalLines: string[] = [];
+function buildEvaluationLines(ctx: ExternalAiPropertyContext): string[] {
+  const lines: string[] = [];
   const p50 = formatNum(ctx.predictedPriceMan, '万円');
   const p10 = formatNum(ctx.p10PriceMan, '万円');
   const dcf = formatNum(ctx.dcfPriceMan, '万円');
-  if (p50) evalLines.push(`- AI査定(P50): ${p50}`);
+  if (p50) lines.push(`- AI査定(P50): ${p50}`);
   if (p10) {
     const disc =
       ctx.p10DiscountPct !== null && ctx.p10DiscountPct !== undefined
-        ? `（割安度 ${ctx.p10DiscountPct >= 0 ? '+' : ''}${ctx.p10DiscountPct.toFixed(1)}%）`
+        ? `（割安度 ${formatSigned(ctx.p10DiscountPct, 1, '%')}）`
         : '';
-    evalLines.push(`- 保守査定(P10): ${p10}${disc}`);
+    lines.push(`- 保守査定(P10): ${p10}${disc}`);
   }
-  if (dcf) evalLines.push(`- DCF理論価格: ${dcf}`);
+  if (dcf) lines.push(`- DCF理論価格: ${dcf}`);
   if (ctx.expectedNetYieldPct !== null && ctx.expectedNetYieldPct !== undefined) {
-    evalLines.push(`- 想定実質利回り: ${ctx.expectedNetYieldPct.toFixed(2)}%`);
+    lines.push(`- 想定実質利回り: ${ctx.expectedNetYieldPct.toFixed(2)}%`);
   }
   if (ctx.sekisanRatioPct !== null && ctx.sekisanRatioPct !== undefined) {
-    evalLines.push(`- 積算比率: ${ctx.sekisanRatioPct.toFixed(0)}%`);
+    lines.push(`- 積算比率: ${ctx.sekisanRatioPct.toFixed(0)}%`);
   }
+  return lines;
+}
+
+function buildOwnerContextLines(ctx: ExternalAiPropertyContext): string[] {
+  if (!ctx.includeOwnerContext) return [];
+  const ownerLines: string[] = [];
+  if (ctx.verdictLabel) ownerLines.push(`- システム判定: ${ctx.verdictLabel}`);
+  if (ctx.targetBidPriceMan) {
+    const gap =
+      ctx.targetBidDiscountPct !== null && ctx.targetBidDiscountPct !== undefined
+        ? `（売出比 ${ctx.targetBidDiscountPct.toFixed(1)}%）`
+        : '';
+    ownerLines.push(`- 目標指値: ${ctx.targetBidPriceMan.toLocaleString('ja-JP')}万円${gap}`);
+  }
+  if (ctx.annualCfMan !== null && ctx.annualCfMan !== undefined) {
+    ownerLines.push(`- 税引後年間CF試算: ${formatSigned(ctx.annualCfMan, 1, '万円')}`);
+  }
+  if (ctx.dscr !== null && ctx.dscr !== undefined) {
+    ownerLines.push(`- DSCR(標準): ${ctx.dscr.toFixed(2)}x`);
+  }
+  const finParts = [
+    ctx.interestRatePct !== null && ctx.interestRatePct !== undefined
+      ? `金利${ctx.interestRatePct.toFixed(2)}%`
+      : null,
+    ctx.downPaymentRatioPct !== null && ctx.downPaymentRatioPct !== undefined
+      ? `自己資金${ctx.downPaymentRatioPct}%`
+      : null,
+    ctx.loanTermYears ? `期間${ctx.loanTermYears}年` : null,
+  ].filter(Boolean);
+  if (finParts.length > 0) ownerLines.push(`- 融資前提: ${finParts.join(' / ')}`);
+
+  const out: string[] = [];
+  if (ownerLines.length > 0) {
+    out.push('', '## 投資家条件・シミュレーション', ...ownerLines);
+  }
+  if (ctx.landmineHypotheses && ctx.landmineHypotheses.length > 0) {
+    out.push(
+      '',
+      '## 抽出済みの懸念点・地雷仮説',
+      ...ctx.landmineHypotheses.map((h) => `- ${h}`)
+    );
+  }
+  return out;
+}
+
+export function buildFullAiPrompt(
+  ctx: ExternalAiPropertyContext,
+  templateId: ExternalAiTemplateId,
+  customNote?: string
+): string {
+  const inst = getTemplateInstructions(templateId);
+  const lines: string[] = [inst.fullRole, '', '## 物件概要', ...buildOverviewLines(ctx)];
+
+  const evalLines = buildEvaluationLines(ctx);
   if (evalLines.length > 0) {
     lines.push('', '## AI査定・理論指標', ...evalLines);
   }
 
-  if (ctx.includeOwnerContext) {
-    const ownerLines: string[] = [];
-    if (ctx.verdictLabel) ownerLines.push(`- システム判定: ${ctx.verdictLabel}`);
-    if (ctx.targetBidPriceMan) {
-      const gap =
-        ctx.targetBidDiscountPct !== null && ctx.targetBidDiscountPct !== undefined
-          ? `（売出比 ${ctx.targetBidDiscountPct.toFixed(1)}%）`
-          : '';
-      ownerLines.push(`- 目標指値: ${ctx.targetBidPriceMan.toLocaleString('ja-JP')}万円${gap}`);
-    }
-    if (ctx.annualCfMan !== null && ctx.annualCfMan !== undefined) {
-      ownerLines.push(
-        `- 税引後年間CF試算: ${ctx.annualCfMan >= 0 ? '+' : ''}${ctx.annualCfMan.toFixed(1)}万円`
-      );
-    }
-    if (ctx.dscr !== null && ctx.dscr !== undefined) {
-      ownerLines.push(`- DSCR(標準): ${ctx.dscr.toFixed(2)}x`);
-    }
-    const finParts = [
-      ctx.interestRatePct !== null && ctx.interestRatePct !== undefined
-        ? `金利${ctx.interestRatePct.toFixed(2)}%`
-        : null,
-      ctx.downPaymentRatioPct !== null && ctx.downPaymentRatioPct !== undefined
-        ? `自己資金${ctx.downPaymentRatioPct}%`
-        : null,
-      ctx.loanTermYears ? `期間${ctx.loanTermYears}年` : null,
-    ].filter(Boolean);
-    if (finParts.length > 0) {
-      ownerLines.push(`- 融資前提: ${finParts.join(' / ')}`);
-    }
-    if (ownerLines.length > 0) {
-      lines.push('', '## 投資家条件・シミュレーション', ...ownerLines);
-    }
-    if (ctx.landmineHypotheses && ctx.landmineHypotheses.length > 0) {
-      lines.push(
-        '',
-        '## 抽出済みの懸念点・地雷仮説',
-        ...ctx.landmineHypotheses.map((h) => `- ${h}`)
-      );
-    }
-  }
+  lines.push(...buildOwnerContextLines(ctx));
 
-  if (customNote && customNote.trim()) {
-    lines.push('', '## 追加で確認したい点', customNote.trim());
+  const trimmedNote = customNote?.trim();
+  if (trimmedNote) {
+    lines.push('', '## 追加で確認したい点', trimmedNote);
   }
 
   lines.push('', '## 回答してほしい項目', ...inst.fullQuestions);
   return lines.join('\n');
+}
+
+function collectCompactOwnerParts(ctx: ExternalAiPropertyContext): string[] {
+  if (!ctx.includeOwnerContext) return [];
+  const parts: string[] = [];
+  if (ctx.targetBidPriceMan) {
+    parts.push(`目標指値:${ctx.targetBidPriceMan.toLocaleString('ja-JP')}万`);
+  }
+  if (ctx.dscr !== null && ctx.dscr !== undefined) {
+    parts.push(`DSCR:${ctx.dscr.toFixed(2)}`);
+  }
+  if (ctx.landmineHypotheses?.[0]) {
+    parts.push(`懸念:${ctx.landmineHypotheses[0]}`);
+  }
+  return parts;
 }
 
 export function buildCompactAiPrompt(
@@ -414,35 +467,24 @@ export function buildCompactAiPrompt(
   customNote?: string
 ): string {
   const inst = getTemplateInstructions(templateId);
+  const stationText = formatStationText(ctx.stationName, ctx.walkMin, '');
   const summaryParts: string[] = [
     `物件:${ctx.propertyName}`,
     ctx.address ? `所在地:${ctx.address}` : '',
-    ctx.stationName
-      ? `駅:${ctx.stationName}${ctx.walkMin !== null && ctx.walkMin !== undefined ? `徒歩${ctx.walkMin}分` : ''}`
-      : '',
+    stationText ? `駅:${stationText}` : '',
     `価格:${ctx.askingPriceMan.toLocaleString('ja-JP')}万`,
     ctx.grossYieldPct !== null && ctx.grossYieldPct !== undefined
       ? `表面:${ctx.grossYieldPct.toFixed(1)}%`
       : '',
-    ctx.structure ? ctx.structure : '',
+    ctx.structure || '',
     ctx.ageYears !== null && ctx.ageYears !== undefined ? `築${ctx.ageYears}年` : '',
     ctx.p10PriceMan ? `P10:${ctx.p10PriceMan.toLocaleString('ja-JP')}万` : '',
     ctx.dcfPriceMan ? `DCF:${ctx.dcfPriceMan.toLocaleString('ja-JP')}万` : '',
+    ...collectCompactOwnerParts(ctx),
   ].filter(Boolean);
 
-  if (ctx.includeOwnerContext) {
-    if (ctx.targetBidPriceMan) {
-      summaryParts.push(`目標指値:${ctx.targetBidPriceMan.toLocaleString('ja-JP')}万`);
-    }
-    if (ctx.dscr !== null && ctx.dscr !== undefined) {
-      summaryParts.push(`DSCR:${ctx.dscr.toFixed(2)}`);
-    }
-    if (ctx.landmineHypotheses && ctx.landmineHypotheses.length > 0) {
-      summaryParts.push(`懸念:${ctx.landmineHypotheses[0]}`);
-    }
-  }
-
-  const note = customNote?.trim() ? `\n補足:${customNote.trim()}` : '';
+  const trimmedNote = customNote?.trim();
+  const note = trimmedNote ? `\n補足:${trimmedNote}` : '';
   return `${inst.compactAsk}\n${summaryParts.join(' / ')}${note}`;
 }
 
@@ -467,7 +509,6 @@ export function buildExternalAiUrl(
     return `${prefix}${encoded}`;
   }
 
-  // Binary search the largest UTF-16 prefix whose encoded form (+ ellipsis) fits within budget
   const ellipsisEncoded = encodeURIComponent('…');
   const targetBudget = Math.max(0, budget - ellipsisEncoded.length);
   let low = 0;
@@ -481,11 +522,10 @@ export function buildExternalAiUrl(
       high = mid - 1;
     }
   }
-  // Avoid splitting surrogate pairs
   let cut = low;
   if (cut > 0) {
-    const code = candidate.charCodeAt(cut - 1);
-    if (code >= 0xd800 && code <= 0xdbff) {
+    const code = candidate.codePointAt(cut - 1);
+    if (code !== undefined && code >= 0xd800 && code <= 0xdbff) {
       cut -= 1;
     }
   }

@@ -864,6 +864,8 @@ function HybridDailyFeedContent() {
     );
   };
 
+  const detailAccent = isOwner ? 'owner' : 'public';
+
   const renderDetailContent = (item: ViewerPropertyItem) => {
     const { strengths, cautions, fromAiReport } = getStrengthsAndCautions(item);
     const safeHref = getSafeExternalHref(item.pageUrl);
@@ -1079,7 +1081,7 @@ function HybridDailyFeedContent() {
         {/* External AI Second-Opinion Launcher (Role-safe: Owner financing/bid fields omitted for Guest/Member) */}
         <ExternalAiConsultPanel
           context={buildExternalAiContextFromProperty(item, activeProfile, isOwner)}
-          accent={isOwner ? 'owner' : 'public'}
+          accent={detailAccent}
           compact
         />
 
