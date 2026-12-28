@@ -38,6 +38,7 @@ import {
   type ApiMode,
 } from '@/lib/api/client';
 import { DEFAULT_SEARCH_PROFILES, MOCK_TAX_PROFILE_SCHEMA } from '@/lib/api/mockData';
+import { beginBlockingLoad, withBlockingLoad } from '@/lib/api/loadingTracker';
 import { evaluateProfileQualification } from '@/lib/domain/financeCalc';
 
 export interface UndoToastState {
@@ -202,6 +203,7 @@ export function InvestorProvider({
       return;
     }
     let active = true;
+    const endBlockingLoad = beginBlockingLoad('認証状態を確認しています...');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
@@ -222,12 +224,14 @@ export function InvestorProvider({
       })
       .finally(() => {
         clearTimeout(timer);
+        endBlockingLoad();
         if (active) setCheckingSession(false);
       });
     return () => {
       active = false;
       clearTimeout(timer);
       controller.abort();
+      endBlockingLoad();
     };
   }, [initialAuthConfig.iapEnabled]);
 
@@ -266,10 +270,12 @@ export function InvestorProvider({
 
   const handleLogout = useCallback(async () => {
     if (sessionToken) {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sessionToken}` },
-      }).catch(() => {});
+      await withBlockingLoad('ログアウト処理中...', async () => {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        }).catch(() => {});
+      });
     }
     setSessionToken(null);
     setCurrentUser(null);
