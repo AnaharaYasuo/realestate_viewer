@@ -210,7 +210,7 @@
   - フォールバック定義 `DEFAULT_REFERENCE_MASTERS` の将来推計人口マスタのテーブル名をバックエンド実テーブル `municipal_future_potential` に統一する。
 - **参照マスタ詳細レコード閲覧ドロワー (`src/components/investor/ReferenceMasterDetailDrawer.tsx`, Issue #58)**:
   - 各マスタカードの「詳細データを見る」ボタンからスライドオーバードロワー（`role="dialog"`, `aria-modal="true"`, `Escape` キー閉じ対応）を開き、キーワード検索・表示件数切替（25/50/100件）・前後ページネーション付きで実データを Dense テーブル表示する。
-  - Google Stitch `16852926640442223814`（Desktop `node_5956202451227966212` / Mobile `node_8898559302735146680`）を更新し、`design_system/stitch_sync.json` を同期する。
+  - Google Stitch `16852926640442223814` へ `/settings/valuation`（Desktop `node_5956202451227966212` / Mobile `node_8898559302735146680`）および独立ドロワー専用画面（Desktop `node_18225587426736757939` / Mobile `node_10417378010740088375`）を反映・グリッド整頓し、`design_system/stitch_sync.json` を同期する。
 
 ---
 
