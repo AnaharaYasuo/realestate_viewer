@@ -1,199 +1,327 @@
 ---
-name: EstateScope Local Design System (DADS v2.18.5 + v2 Hybrid Daily-Feed)
-version: 2.0.0
-base: "Digital Agency Design System (DADS) v2.18.5"
-source_of_truth_tokens: "design_system/estatescope_dads_tokens.json"
-stitch_project_url: "https://stitch.google.com/projects/16852926640442223814"
-figma_file_key: "5mz0A5nzt3RctsNkGUNYeJ"
+version: alpha
+name: EstateScope Local Design System (DADS v2.18.5)
+description: EstateScope v2 Hybrid Daily-Feed Local Design System inheriting Japan's Digital Agency Design System (DADS beta v2.18.5 / WCAG 2.2 AA).
 colors:
-  canvas: "#f2f2f2"
+  primary: "#00428c"
+  on-primary: "#ffffff"
+  primary-hover: "#00316a"
+  primary-active: "#00234b"
+  primary-soft: "#f0f9ff"
+  primary-container: "#dcf0ff"
+  secondary: "#0055ad"
+  owner: "#5109ad"
+  on-owner: "#ffffff"
+  owner-soft: "#f1eafa"
+  owner-outline: "#6f23d0"
   surface: "#ffffff"
-  surface-muted: "#f2f2f2"
+  surface-canvas: "#f2f2f2"
   surface-subtle: "#e6e6e6"
   surface-dark: "#1a1a1a"
-  border-default: "#949494"
-  border-canvas: "#7f7f7f"
-  border-strong: "#4d4d4d"
-  ink-primary: "#1a1a1a"
+  ink: "#1a1a1a"
   ink-secondary: "#4d4d4d"
   ink-muted: "#666666"
-  ink-inverse: "#ffffff"
-  brand-primary: "#00428c"
-  brand-primary-hover: "#00316a"
-  brand-primary-active: "#00234b"
-  brand-secondary: "#0055ad"
-  brand-surface-subtle: "#f0f9ff"
-  brand-surface-muted: "#dcf0ff"
-  brand-border: "#0066be"
-  owner-primary: "#5109ad"
-  owner-surface-subtle: "#f5f0ff"
-  owner-border: "#6c2bd9"
-  pass-fg: "#115a36"
-  pass-bg: "#e6f5ec"
-  pass-border: "#1d8b56"
-  warn-fg: "#8b3200"
-  warn-bg: "#fbf5e0"
-  warn-border: "#927200"
-  danger-fg: "#a90000"
-  danger-bg: "#fdeeee"
-  danger-border: "#ce0000"
-  info-fg: "#1a1a1a"
-  info-bg: "#f2f2f2"
-  info-border: "#767676"
+  on-dark: "#ffffff"
+  outline: "#949494"
+  outline-canvas: "#7f7f7f"
+  outline-strong: "#4d4d4d"
+  outline-brand: "#0066be"
+  success: "#115a36"
+  success-soft: "#e6f5ec"
+  success-outline: "#1d8b56"
+  warning: "#8b3200"
+  warning-soft: "#fbf5e0"
+  warning-outline: "#927200"
+  danger: "#a90000"
+  danger-soft: "#fdeeee"
+  danger-outline: "#ce0000"
+  info: "#1a1a1a"
+  info-soft: "#f2f2f2"
+  info-outline: "#767676"
   focus-outline: "#000000"
   focus-ring: "#ffd43d"
-  link-default: "#00118f"
+  link: "#00118f"
   link-visited: "#5109ad"
 typography:
-  page-title:
-    fontFamily: "Noto Sans JP"
-    fontSize: 1.75rem
-    fontWeight: 700
-    lineHeight: 2.625rem
-    letterSpacing: 0rem
-  section-heading:
-    fontFamily: "Noto Sans JP"
-    fontSize: 1.25rem
-    fontWeight: 700
-    lineHeight: 1.875rem
-    letterSpacing: 0rem
-  card-title:
-    fontFamily: "Noto Sans JP"
-    fontSize: 1.125rem
-    fontWeight: 700
-    lineHeight: 1.8rem
-    letterSpacing: 0rem
-  body-standard:
-    fontFamily: "Noto Sans JP"
-    fontSize: 1rem
-    fontWeight: 400
-    lineHeight: 1.7rem
-    letterSpacing: 0rem
-  table-dense:
-    fontFamily: "Noto Sans JP"
-    fontSize: 0.875rem
-    fontWeight: 400
-    lineHeight: 1.1375rem
-    letterSpacing: 0rem
-  kpi-figure:
-    fontFamily: "Noto Sans JP"
-    fontSize: 1.5rem
-    fontWeight: 700
-    lineHeight: 2.25rem
-    letterSpacing: 0rem
+  heading-lg:
+    fontFamily: Noto Sans JP
+    fontSize: 28px
+    fontWeight: "700"
+    lineHeight: 42px
+    letterSpacing: 0.01em
+  heading-md:
+    fontFamily: Noto Sans JP
+    fontSize: 20px
+    fontWeight: "700"
+    lineHeight: 30px
+    letterSpacing: 0.02em
+  title-md:
+    fontFamily: Noto Sans JP
+    fontSize: 18px
+    fontWeight: "700"
+    lineHeight: 28px
+  body-md:
+    fontFamily: Noto Sans JP
+    fontSize: 16px
+    fontWeight: "400"
+    lineHeight: 27px
+  label-md:
+    fontFamily: Noto Sans JP
+    fontSize: 16px
+    fontWeight: "700"
+    lineHeight: 24px
+  dense-md:
+    fontFamily: Noto Sans JP
+    fontSize: 14px
+    fontWeight: "400"
+    lineHeight: 18px
+  oneline-md:
+    fontFamily: Noto Sans JP
+    fontSize: 16px
+    fontWeight: "700"
+    lineHeight: 16px
+  mono-num:
+    fontFamily: Noto Sans Mono
+    fontSize: 14px
+    fontWeight: "400"
+    lineHeight: 21px
+    fontFeature: "'tnum' 1"
 spacing:
-  xs: 0.25rem
-  sm: 0.5rem
-  md: 0.75rem
-  lg: 1rem
-  xl: 1.5rem
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 32px
 rounded:
-  sm: 0.25rem
-  md: 0.5rem
-  lg: 0.75rem
+  sm: 4px
+  md: 8px
+  lg: 12px
   pill: 9999px
 motion:
   fast:
     duration: 120ms
     delay: 0ms
-    easing: ease-out
+    timingFunction: ease-out
   standard:
     duration: 200ms
     delay: 0ms
-    easing: cubic-bezier(0.2, 0, 0, 1)
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
 components:
   button-primary:
-    backgroundColor: "{colors.brand-primary}"
-    textColor: "{colors.ink-inverse}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.oneline-md}"
     rounded: "{rounded.md}"
+    padding: 12px
+    height: 48px
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-primary-active:
+    backgroundColor: "{colors.primary-active}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.secondary}"
+    typography: "{typography.oneline-md}"
+    rounded: "{rounded.md}"
+    padding: 12px
+    height: 48px
   button-owner:
-    backgroundColor: "{colors.owner-primary}"
-    textColor: "{colors.ink-inverse}"
+    backgroundColor: "{colors.owner}"
+    textColor: "{colors.on-owner}"
+    typography: "{typography.oneline-md}"
     rounded: "{rounded.md}"
+    padding: 12px
+    height: 48px
+  badge-owner:
+    backgroundColor: "{colors.owner-soft}"
+    textColor: "{colors.owner}"
+    rounded: "{rounded.pill}"
+    padding: 4px
   card-surface:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink-primary}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.md}"
+    padding: 16px
+  badge-pass:
+    backgroundColor: "{colors.success-soft}"
+    textColor: "{colors.success}"
+    rounded: "{rounded.pill}"
+    padding: 4px
+  badge-warn:
+    backgroundColor: "{colors.warning-soft}"
+    textColor: "{colors.warning}"
+    rounded: "{rounded.pill}"
+    padding: 4px
+  badge-danger:
+    backgroundColor: "{colors.danger-soft}"
+    textColor: "{colors.danger}"
+    rounded: "{rounded.pill}"
+    padding: 4px
+  banner-info:
+    backgroundColor: "{colors.info-soft}"
+    textColor: "{colors.info}"
+    rounded: "{rounded.md}"
+    padding: 12px
+  header-dark:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.on-dark}"
+    height: 56px
+  chip-selected:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.primary}"
+    rounded: "{rounded.pill}"
+    padding: 8px
+  row-highlight:
+    backgroundColor: "{colors.primary-soft}"
+    textColor: "{colors.ink}"
+    padding: 8px
+  chip-neutral:
+    backgroundColor: "{colors.surface-subtle}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: 4px
+  table-dense-cell:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.dense-md}"
+    padding: 8px
+  caption-muted:
+    backgroundColor: "{colors.surface-canvas}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.dense-md}"
+  focus-state:
+    backgroundColor: "{colors.focus-ring}"
+    textColor: "{colors.focus-outline}"
+  link-inline:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.link}"
+  link-inline-visited:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.link-visited}"
+  border-strong-ref:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.outline-strong}"
+  border-default-ref:
+    backgroundColor: "{colors.outline}"
+    textColor: "{colors.focus-outline}"
+  border-canvas-ref:
+    backgroundColor: "{colors.outline-canvas}"
+    textColor: "{colors.focus-outline}"
+  border-brand-ref:
+    backgroundColor: "{colors.outline-brand}"
+    textColor: "{colors.on-primary}"
+  border-owner-ref:
+    backgroundColor: "{colors.owner-outline}"
+    textColor: "{colors.on-owner}"
+  border-success-ref:
+    backgroundColor: "{colors.success-outline}"
+    textColor: "{colors.focus-outline}"
+  border-warning-ref:
+    backgroundColor: "{colors.warning-outline}"
+    textColor: "{colors.on-primary}"
+  border-danger-ref:
+    backgroundColor: "{colors.danger-outline}"
+    textColor: "{colors.on-primary}"
+  border-info-ref:
+    backgroundColor: "{colors.info-outline}"
+    textColor: "{colors.on-primary}"
 ---
 
 ## Overview
 
-EstateScope is a Japanese real estate investment daily-feed and decision-making platform built on **Digital Agency Design System (DADS v2.18.5)** accessibility invariants and a **TechFeed × daily.dev × Superhuman hybrid layout** across 8 screens and 3 user roles (Guest, Member, Owner). Its visual tone is calm, analytical, high-contrast, and tabular—combining an editorial daily stream with an institutional financial workspace.
+EstateScope is a Japanese real estate investment daily-feed and decision-making workspace built as a **Local Design System inheriting Japan's Digital Agency Design System (DADS beta v2.18.5 / `@digital-go-jp/design-tokens@2.1.0` / `@digital-go-jp/tailwind-theme-plugin@2.0.0`)**.
+
+It combines DADS's strict government-grade accessibility skeleton (WCAG 2.2 AA / JIS X 8341-3:2016) with EstateScope v2's Hybrid Daily-Feed architecture (Public/Member vs Owner workspaces across 8 screens and 3 roles: Guest, Member, Owner; TechFeed-style channel curation, morning briefings, 4-state Superhuman-style triage, 4-property comparison board, and market scatter plots).
 
 Authoritative references:
 - Machine-readable token SSOT: `design_system/estatescope_dads_tokens.json`
 - CSS / Tailwind v4 theme: `design_system/estatescope_dads_theme.css`
 - External UI specification (8 screens / 3 roles): `docs/external_design/estatescope_v2_hybrid_ui_external_design.md`
-- Google Stitch v2 project: `https://stitch.google.com/projects/16852926640442223814`
+- Google Stitch v2 project (synced canonical prototype): `https://stitch.google.com/projects/16852926640442223814`
+- Legacy Figma wireframe reference: `5mz0A5nzt3RctsNkGUNYeJ`
 
 ## Colors
 
-Neutral surfaces (`#f2f2f2` canvas, `#ffffff` cards) occupy 80–85% of every view. Every foreground/background pair strictly enforces **WCAG 2.2 AA / JIS X 8341-3:2016** (`>= 4.5:1` for text, `>= 3.0:1` for non-text borders and controls).
+All colors derive directly from official DADS v2.18.5 primitives so every text pairing achieves **>= 4.5:1** contrast and every non-text border/divider achieves **>= 3.0:1** contrast.
 
-- **Brand Primary (`#00428c` / DADS `light-blue-1000`, 10.22:1 on white)**: Public and Member primary CTAs, active navigation, and preset-saving controls. Hover `#00316a`, active `#00234b`, subtle highlight `#f0f9ff`.
-- **Owner Accent (`#5109ad` / DADS `purple-900`, 10.67:1 on white)**: Owner-exclusive investment execution controls (financing CF, 30:35:35 tax stress test, target bid reverse-calculation, comparison board submission, `OWNER` badge). Subtle surface `#f5f0ff`, border `#6c2bd9`.
-- **Semantic Pass (`#115a36` on `#e6f5ec`, border `#1d8b56`)**: Undervalued P10 discounts (`P10 -18.4%`), positive strengths (`買い材料`), and `検討中` triage actions.
-- **Semantic Warning (`#8b3200` on `#fbf5e0`, border `#927200`)**: Price drops (`値下げ -200万`), `指値準合格` verdicts, caution points, and `値下げ待ち` actions.
-- **Semantic Danger (`#a90000` on `#fdeeee`, border `#ce0000`)**: AI landmine hypotheses (`AI地雷仮説`), negative stress cash flow, and `異常値隔離` quarantine alerts.
-- **Immutable DADS Focus Indicator**: Keyboard focus MUST always use the dual **Black (`#000000`) outline + Yellow-300 (`#ffd43d`) outer ring**.
-- **Links**: `#00118f` (visited `#5109ad`) with mandatory underline decoration.
+- **Primary — EstateScope Local Key Color (`#00428c`, DADS `light-blue-1000`, 10.22:1 on white):** Public and Member actions—active navigation, preset saving, primary CTAs, and login controls. Hover `#00316a` (`light-blue-1100`), Active `#00234b` (`light-blue-1200`), Secondary `#0055ad` (`light-blue-900`), Soft tint `#f0f9ff` (`light-blue-50`), Container `#dcf0ff` (`light-blue-100`), Border `#0066be` (`light-blue-800`).
+- **Owner Accent (`#5109ad`, DADS `purple-900`, 10.67:1 on white):** Owner-exclusive investment execution controls—financing CF analysis, 30:35:35 tax stress test, target bid reverse-calculation, comparison board submission, and `OWNER` role badges. Soft tint `#f1eafa` (`purple-50`), Border `#6f23d0` (`purple-700`).
+- **Neutrals (DADS `solid-gray` scale):** Primary text `#1a1a1a` (`solid-gray-900`, 17.40:1), secondary `#4d4d4d` (`solid-gray-700`, 8.45:1), muted `#666666` (`solid-gray-600`, 5.74:1 — safely above DADS `solid-gray-536` floor), canvas `#f2f2f2` (`solid-gray-50`), card surface `#ffffff`, subtle fill `#e6e6e6` (`solid-gray-100`).
+- **Borders (>= 3.0:1 Non-Text Contrast — Replaces Faint Grays):** Default border on white is `#949494` (`solid-gray-420`, 3.03:1). Card and pane borders on `#f2f2f2` canvas use `#7f7f7f` (`solid-gray-500`, 3.55:1). Strong divider/input border uses `#4d4d4d` (`solid-gray-700`).
+- **Semantic Colors (DADS Hue Invariants):**
+  - **Success / P10 Undervalued (`#115a36` on `#e6f5ec`, border `#1d8b56`):** P10 discount badges (`P10 -18.4%`), positive strengths (`買い材料`), and `検討中` triage actions.
+  - **Warning / Bid-Conditional (`#8b3200` on `#fbf5e0`, border `#927200`):** Price-drop alerts (`値下げ -200万`), `指値準合格` verdicts, caution points, and `値下げ待ち` actions.
+  - **Danger / Anomaly Isolated (`#a90000` on `#fdeeee`, border `#ce0000`):** AI landmine hypotheses (`AI地雷仮説`), negative worst-case stress cash flow, and quarantined outlier items (`異常値隔離`).
+  - **Info Banner (DADS v2.18.4):** `#1a1a1a` text on `#f2f2f2` fill with `#767676` (`solid-gray-536`) border and icon.
+- **Immutable DADS Focus Indicator:** Black `#000000` outer outline + Yellow-300 `#ffd43d` ring. **Never alter focus colors.**
+- **Links:** `#00118f` (`blue-1000`) default and `#5109ad` (`purple-900`) visited, always paired with underline decoration.
 
 ## Typography
 
-- Primary font family: `'Noto Sans JP', sans-serif` (monospace fallback `'Noto Sans Mono', monospace`).
-- Standard body and form labels use `16px` (`1rem`) with line-height `>= 1.5` (`1.7` recommended).
-- Dense comparison tables and high-density property feed rows use DADS Dense scale (`14px` / `text-dns-14N-130`).
-- Every price, yield, P10 discount, DSCR, and monthly cash flow figure MUST apply `font-variant-numeric: tabular-nums` (`.es-numeric`) so numbers align cleanly across rows and columns.
+- **Primary Font Family:** `Noto Sans JP` (`400 Regular` and `700 Bold` per DADS v2.18.5).
+- **Numeric / Code Font Family:** `Noto Sans Mono` with mandatory `font-variant-numeric: tabular-nums` (`.es-numeric`) on every price (`2,480万`), yield (`11.8%`), P10 discount (`-18.4%`), DSCR, and monthly cash flow (`+7.8万/月`) so numbers align cleanly across feed rows and 4-column comparison tables.
+- **DADS Baseline & Dense Scale:** Standard body text and form labels use **`16px` (`1rem`) minimum** with `>= 1.5` line height (`1.7` standard). High-density comparison tables and feed metadata use DADS-endorsed **`Dense` (`14px`, line-height `1.3`)**. Buttons, tabs, and single-line badges use **`Oneline` (`16px` / `14px`, line-height `1.0`)**.
 
 ## Layout
 
-- **Desktop (`1440×900`) — Daily Feed Home (`01`, `02`)**: 3-pane workspace with fixed left sidebar (`240px`), center daily feed (`~780px`), and fixed right preview/second-opinion pane (`420px`).
-- **Desktop (`1440×900`) — Dedicated Workspaces (`05`, `06`, `08`)**: Fixed left sidebar (`240px`) + full-width main area (`1200px`) for Market Scatter Analysis, 4-Property Dense Comparison Board, and Settings.
-- **Mobile (`390×844`) (`03`, `04`, `07`)**: Sticky header, horizontally scrollable channel chips, compact 1-line briefing bar, day-grouped feed cards, bottom sheet detail preview, and fixed bottom navigation (`>= 44px` tap targets).
-- All interactive controls (buttons, tabs, chips, inputs, nav items) MUST meet a minimum hit area of **`44×44 CSS px`**.
+- **Desktop (`1440×900`) — Daily Feed Home (`01`, `02`):** 3-pane workspace with fixed left sidebar (`240px`), flexible center daily feed (`~780px`), and fixed right detail/second-opinion pane (`420px`).
+- **Desktop (`1440×900`) — Dedicated Workspaces (`05`, `06`, `08`):** Left sidebar (`240px`) + full-width main area (`1200px`) for Market Scatter Analysis (`05`), 4-Property Comparison Board (`06`), and Condition Presets / Financing / Admin Settings (`08`).
+- **Mobile (`390×884`) (`03`, `04`, `07`):** Sticky app bar, horizontal scrollable channel chips, compact 1-line briefing banner, vertical day-grouped feed cards, bottom sheet preview, and fixed bottom navigation (`>= 56px` height).
+- **Interactive Target Size (DADS Mandatory):** Every clickable/tappable button, tab, chip, checkbox, and triage action must be at least **`44×44 CSS px`**.
+- **Spacing Scale:** `4px` base grid (`4px`, `8px`, `16px`, `24px`, `32px`).
 
 ## Elevation & Depth
 
-- Never rely on drop shadows alone to separate cards from the canvas (`elevationRequiresBorder: true`).
-- Always apply a `>= 3.0:1` border: `#949494` (`border/default`, 3.03:1) on `#ffffff` surfaces, and `#7f7f7f` (`border/canvas`, 3.55:1) on `#f2f2f2` canvas backgrounds.
-- Support `@media (forced-colors: active)` so borders and focus indicators remain visible in high-contrast OS modes.
+- Separate panes and cards with crisp `1px` borders (`#7f7f7f` on `#f2f2f2` canvas, `#949494` on `#ffffff` surface) guaranteeing `>= 3.0:1` non-text contrast.
+- Never rely on drop shadow alone without a `>= 3.0:1` border (DADS elevation invariant). Reserve subtle elevation only for modals, bottom sheets, and scatter-plot tooltips, always paired with a visible border.
+- Support `@media (forced-colors: active)` so borders and focus rings remain clear in Windows High Contrast mode.
 
 ## Shapes
 
-- Small tags, badges, and dense table controls: `4px` (`radius/sm`).
-- Buttons, form inputs, and standard cards: `8px` (`radius/md`).
-- Modals, bottom sheets, and prominent panels: `12px` (`radius/lg`).
-- Filter chips, channel pills, and P10 status pills: `9999px` (`radius/pill`).
+- Dense tags and table controls: `4px` (`sm`).
+- Primary buttons, inputs, feed cards, and panels: `8px` (`md`, DADS standard).
+- Modal dialogs and prominent sheets: `12px` (`lg`).
+- Status badges, P10 score pills, Split Inbox tabs, and mobile channel chips: `9999px` (`pill`).
 
-## Motion
+## Motion & Micro-interaction
 
-- Functional, minimal transitions only (`120ms` hover/selection, `200ms` tab or right-pane swap). Respect `prefers-reduced-motion`.
+- Functional, understated transitions only (`120ms` hover/selection, `200ms` tab or right-pane swap).
+- Respect `prefers-reduced-motion: reduce`; never use decorative bounce animations or marketing parallax.
 
 ## Voice & Content Strategy
 
-- Keep all UI labels, KPI titles, and actions in concise Japanese with one term per concept:
-  - Triage states (strictly 4): `未確認`, `検討中`, `値下げ待ち`, `見送り`
+- Write all UI labels, tabs, KPI titles, and button text in crisp, concise Japanese.
+- **DADS Color-Vision Diversity Prefixes (Mandatory on all forms):**
+  - Required field badge prefix: **`※`** (U+203B, e.g., `※必須`)
+  - Error message text prefix: **`＊`** (U+FF0A, e.g., `＊数値を入力してください`)
+- Use one consistent term per concept across every screen:
+  - Triage states (strictly 4 total): `未確認`, `検討中`, `値下げ待ち`, `見送り`
   - Public saved state: `お気に入り`
   - Condition channel: `マイ条件プリセット`
   - Outlier quarantine: `異常値隔離`
   - Undervaluation metric: `P10割安度`
   - Separated admin entry: `設定 > システム・管理者`
-- Required form field labels MUST use the prefix **`※`** (U+203B); validation error text MUST use the prefix **`＊`** (U+FF0A).
-- Strip exaggerated broker slogans from property titles and display normalized factual titles.
+- Normalize property titles into factual, broker-hype-free headlines (e.g., `足立区西新井・築32年木造戸建（再建築可）`).
 
 ## Components
 
-- **Hybrid Sidebar (`240px`)**: Role-scoped left navigation separating workspace switching, `マイ条件プリセット` (with unread counts), official channels, Owner triage boxes, and separated `設定 > システム・管理者`.
-- **Daily Briefing Card**: Collapsible top summary strip showing today's counts (new listings, price drops, top P10 picks, yesterday's delistings / Owner inbox counts).
-- **Split Inbox Tab Bar**: Priority lanes (`未確認`, `値下げ速報`, `指値準合格`, `異常値隔離` for Owner; `すべて`, `新着`, `値下げ速報` for Guest/Member).
-- **Property Feed Row / Card**: High-density stream row with bordered P10 pill (color + numeric + state text), factual title, `tabular-nums` KPIs, price-drop badge, multi-portal merge badge (`3媒体統合・最安`), and role-appropriate action (`☆ お気に入り` vs 3-way triage buttons).
-- **Dense Comparison Table (`06`)**: DADS-compliant Dense 4-column comparison board with no merged cells, `>= 3:1` borders, and Bank PDF/Excel export CTA.
-- **Market Scatter Plot (`05`)**: Price vs P10 scatter plot encoding categories with **both color and shape** for color-vision diversity.
+- **Hybrid Sidebar (`240px`):** Two-tier left navigation. Top: workspace switcher. Middle: `マイ条件プリセット` (with unread counts) + official channels. Bottom (Owner only): triage boxes + separated `設定 > システム・管理者`. All items `>= 44px` height with icon + visible text label.
+- **Daily Briefing Card:** Collapsible top summary strip bordered with `#7f7f7f` (`3.55:1`) displaying today's counts (new listings, price drops, top P10 picks, yesterday's delistings/answer-checks).
+- **Split Inbox Tab Bar:** Pill tabs (`>= 44px` tap height) separating priority lanes (`未確認`, `値下げ速報`, `指値準合格`, `異常値隔離` for Owner; `すべて`, `新着`, `値下げ速報` for Guest/Member).
+- **Property Feed Row / Card:** Bordered (`>= 3:1`) high-density row with P10 badge (color + numeric + state label), factual title, `tabular-nums` price/yield/area metadata, price-drop badge, multi-portal deduplication badge (`3媒体統合・最安`), and either `☆ お気に入り` (Public/Member) or 3-way `>= 44px` triage buttons `検討中 / 値下げ待ち / 見送り` (Owner).
+- **Right Detail Pane (`420px`):** Always-synced preview with key metrics, price history, two-column AI summary (`買い材料` vs `注意点` / `AI地雷仮説` with distinct icons + labels), plus Owner-only financing/30:35:35 tax stress test, broker memo, and `＋ 比較・決裁ボードへ送る` button (`#5109ad`).
+- **4-Property Comparison Board (`06`):** DADS-endorsed `Dense` data table (`14px/130%`), zero merged cells, `tabular-nums` alignment, border contrast `>= 3:1` even on striped rows, and `#00428c` / `#5109ad` primary CTAs for bank export (PDF/Excel).
+- **Forms & Condition Presets (`07`, `08`):** `16px` labels, `※必須` and `＊エラー` prefixes, radio buttons preferred when options <= 5, and immutable Black + Yellow-300 `#ffd43d` focus rings.
+- **Market Scatter Plot (`05`):** 4 bordered KPI cards (`>= 3:1` border) and scatter plot distinguishing series by **both color and marker shape** (circle / triangle / square / diamond) for color-vision accessibility.
 
 ## Do's and Don'ts
 
-- **Do** enforce strict 3-tier role isolation: never expose Owner-only controls (3-way triage, `異常値隔離`, financing CF, 30:35:35 tax simulation, broker memos, comparison board, admin settings) on Guest or Member views.
-- **Do** keep `設定 > システム・管理者` (account management and API integrations) completely separated from the main navigation.
-- **Do** pair every icon with a visible text label (no icon-only action buttons).
-- **Don't** override the DADS dual `#000000` + `#ffd43d` focus indicator or swap semantic colors (`pass`/`warn`/`danger`).
-- **Don't** use text lighter than `#666666` (`solid-gray-600`) on white surfaces or borders lighter than `#949494` (`3.03:1`).
+- **Do** preserve Guest/Member vs Owner isolation strictly (never expose triage buttons, `異常値隔離`, financing CF, 30:35:35 tax simulation, broker memos, comparison board, or admin settings on Public/Member screens).
+- **Do** keep text contrast `>= 4.5:1`, border/divider contrast `>= 3.0:1`, and tap targets `>= 44×44 CSS px` across all 8 screens.
+- **Do** pair every icon with a visible text label, every link color with an underline, required fields with `※`, and error messages with `＊`.
+- **Do** separate `設定 > システム・管理者` from the main investment navigation bar and keep triage states strictly to 4 (`未確認`, `検討中`, `値下げ待ち`, `見送り`).
+- **Don't** use faint `#E2E8F0` / `#CBD5E1` / `#D1D5DB` borders on white/light backgrounds or shadow-only cards.
+- **Don't** alter the DADS Black (`#000000`) + Yellow-300 (`#ffd43d`) focus indicator or swap semantic colors (`success` / `warning` / `danger`).
+- **Don't** merge cells in comparison data tables, drop `tabular-nums` on financial figures, or use neon/gradient decorations outside this DADS-inherited palette.
