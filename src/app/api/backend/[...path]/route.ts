@@ -76,6 +76,12 @@ const ALLOWED_ROUTES: AllowedBackendRoute[] = [
     minRole: 'owner',
   },
   {
+    methods: new Set(['GET']),
+    pattern: /^viewer\/reference-masters\/[a-z0-9_]{1,64}$/,
+    timeoutMs: 20_000,
+    minRole: 'owner',
+  },
+  {
     methods: new Set(['PUT']),
     pattern: /^viewer\/triage\/[0-9]{1,20}$/,
     timeoutMs: 15_000,

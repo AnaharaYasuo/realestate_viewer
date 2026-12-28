@@ -1,7 +1,7 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T22:50:00Z",
+  "last_synced_at": "2026-12-28T23:38:50Z",
   "last_change_summary": "Issue #55: Updated /triage DCF breakdown accordion to render live backend 10-year DCF breakdown (PV of NCF, PV of Terminal Value with income vs physical floor & demolition cost, initial CapEx, yearly CF table) and added structural demolition unit cost table to /settings/valuation.",
   "screens": [
     {
@@ -374,10 +374,12 @@
       "source_uri": "screens/settings-valuation/SettingsValuation.html",
       "etag": "W/\"1798501031002333000\"",
       "code_paths": [
-        "src/app/(investor)/settings/valuation/"
+        "src/app/(investor)/settings/valuation/",
+        "src/components/investor/ReferenceMasterDetailDrawer.tsx"
       ],
       "required_tokens": [
-        "#5109ad"
+        "#5109ad",
+        "詳細データを見る"
       ]
     },
     {
@@ -389,10 +391,12 @@
       "source_uri": "screens/settings-valuation/MobileSettingsValuation.html",
       "etag": "W/\"1798501031002333000\"",
       "code_paths": [
-        "src/app/(investor)/settings/valuation/"
+        "src/app/(investor)/settings/valuation/",
+        "src/components/investor/ReferenceMasterDetailDrawer.tsx"
       ],
       "required_tokens": [
-        "#5109ad"
+        "#5109ad",
+        "詳細データを見る"
       ]
     },
     {
@@ -433,6 +437,42 @@
         "role=\"status\"",
         "#00428c",
         "処理が完了するまで操作できません"
+      ]
+    },
+    {
+      "id": "node_18225587426736757939",
+      "title": "16_Desktop_参照マスタ詳細レコード閲覧ドロワー (/settings/valuation)",
+      "device": "DESKTOP",
+      "size": "1440x900",
+      "route": "/settings/valuation",
+      "source_uri": "screens/settings-valuation/ReferenceMasterDetailDrawer.html",
+      "etag": "W/\"1798501416456192000\"",
+      "code_paths": [
+        "src/components/investor/ReferenceMasterDetailDrawer.tsx",
+        "src/app/(investor)/settings/valuation/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c",
+        "#5109ad",
+        "詳細データを見る"
+      ]
+    },
+    {
+      "id": "node_10417378010740088375",
+      "title": "16m_Mobile_参照マスタ詳細レコード閲覧ドロワー (/settings/valuation)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings/valuation",
+      "source_uri": "screens/settings-valuation/MobileReferenceMasterDetailDrawer.html",
+      "etag": "W/\"1798501416456192000\"",
+      "code_paths": [
+        "src/components/investor/ReferenceMasterDetailDrawer.tsx",
+        "src/app/(investor)/settings/valuation/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c",
+        "#5109ad",
+        "詳細データを見る"
       ]
     }
   ],
