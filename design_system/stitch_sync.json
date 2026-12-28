@@ -28,7 +28,7 @@
       "size": "1440x1024",
       "route": "/triage",
       "source_uri": "screens/daily-feed-owner/DailyFeedOwner.html",
-      "etag": "W/\"1798468211044622000\"",
+      "etag": "W/\"1798501025922778000\"",
       "code_paths": [
         "src/app/(investor)/triage/",
         "src/components/investor/InvestorShell.tsx",
@@ -79,7 +79,7 @@
       "size": "1440x1024",
       "route": "/market",
       "source_uri": "screens/market-scatter/MarketScatterAnalysis.html",
-      "etag": "W/\"1798468212379271000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/market/"
       ],
@@ -94,7 +94,7 @@
       "size": "390x884",
       "route": "/market",
       "source_uri": "screens/market-scatter/MobileMarketScatter.html",
-      "etag": "W/\"1798468213134464000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/market/"
       ],
@@ -109,7 +109,7 @@
       "size": "1440x1024",
       "route": "/decisions",
       "source_uri": "screens/comparison-board/ComparisonBoard.html",
-      "etag": "W/\"1798468213388692000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/decisions/"
       ],
@@ -124,7 +124,7 @@
       "size": "390x884",
       "route": "/decisions",
       "source_uri": "screens/comparison-board/MobileComparisonBoard.html",
-      "etag": "W/\"1798468214148467000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/decisions/"
       ],
@@ -139,7 +139,7 @@
       "size": "390x894",
       "route": "/second-opinion",
       "source_uri": "screens/mobile-instant-diagnosis/MobileInstantDiagnosis.html",
-      "etag": "W/\"1798468214655403000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/second-opinion/"
       ],
@@ -154,7 +154,7 @@
       "size": "1440x1024",
       "route": "/second-opinion",
       "source_uri": "screens/mobile-instant-diagnosis/DesktopInstantDiagnosis.html",
-      "etag": "W/\"1798468214442934000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/second-opinion/"
       ],
@@ -169,7 +169,7 @@
       "size": "1440x1024",
       "route": "/settings",
       "source_uri": "screens/settings-presets/SettingsPresets.html",
-      "etag": "W/\"1798468215224925000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/page.tsx"
       ],
@@ -184,7 +184,7 @@
       "size": "1440x1024",
       "route": "/settings",
       "source_uri": "screens/settings-presets/SettingsPresetsEmpty.html",
-      "etag": "W/\"1798468215977715000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/page.tsx"
       ],
@@ -199,7 +199,7 @@
       "size": "390x884",
       "route": "/settings",
       "source_uri": "screens/settings-presets/MobileSettingsPresets.html",
-      "etag": "W/\"1798468215758232000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/page.tsx"
       ],
@@ -214,7 +214,7 @@
       "size": "390x884",
       "route": "/settings",
       "source_uri": "screens/settings-presets/MobileSettingsPresetsEmpty.html",
-      "etag": "W/\"1798468216179579000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/page.tsx"
       ],
@@ -229,7 +229,7 @@
       "size": "1440x1024",
       "route": "/settings/financing",
       "source_uri": "screens/settings-financing/SettingsFinancing.html",
-      "etag": "W/\"1798468216551118000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/financing/"
       ],
@@ -244,7 +244,7 @@
       "size": "390x884",
       "route": "/settings/financing",
       "source_uri": "screens/settings-financing/MobileSettingsFinancing.html",
-      "etag": "W/\"1798468216776874000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/financing/"
       ],
@@ -259,7 +259,7 @@
       "size": "1440x1055",
       "route": "/triage",
       "source_uri": "screens/daily-bargain-picks/DailyBargainPicksOwner.html",
-      "etag": "W/\"1798468211660498000\"",
+      "etag": "W/\"1798501025922778000\"",
       "code_paths": [
         "src/app/(investor)/triage/",
         "src/components/investor/InvestorShell.tsx",
@@ -276,7 +276,7 @@
       "size": "390x884",
       "route": "/triage",
       "source_uri": "screens/daily-bargain-picks/MobileDailyBargainPicksList.html",
-      "etag": "W/\"1798468211893844000\"",
+      "etag": "W/\"1798501025922778000\"",
       "code_paths": [
         "src/app/(investor)/triage/",
         "src/components/investor/InvestorShell.tsx",
@@ -293,7 +293,7 @@
       "size": "390x884",
       "route": "/triage",
       "source_uri": "screens/daily-bargain-picks/MobileDailyBargainPicksSheet.html",
-      "etag": "W/\"1798468212139113000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/triage/",
         "src/components/investor/InvestorShell.tsx",
@@ -310,7 +310,7 @@
       "size": "1440x1024",
       "route": "/settings/filters",
       "source_uri": "screens/settings-filters/SettingsFilters.html",
-      "etag": "W/\"1798468217355002000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/filters/"
       ],
@@ -325,7 +325,7 @@
       "size": "390x884",
       "route": "/settings/filters",
       "source_uri": "screens/settings-filters/MobileSettingsFilters.html",
-      "etag": "W/\"1798469627592363000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/filters/"
       ],
@@ -340,7 +340,7 @@
       "size": "1440x1024",
       "route": "/settings/admin",
       "source_uri": "screens/settings-admin/SettingsAdmin.html",
-      "etag": "W/\"1798470589248062000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/app/(investor)/settings/admin/",
         "src/components/AllowlistAdminView.tsx"
@@ -356,7 +356,7 @@
       "size": "390x884",
       "route": "/settings/admin",
       "source_uri": "screens/settings-admin/MobileSettingsAdmin.html",
-      "etag": "W/\"1798470589248062000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/app/(investor)/settings/admin/",
         "src/components/AllowlistAdminView.tsx"
@@ -372,7 +372,7 @@
       "size": "1440x1024",
       "route": "/settings/valuation",
       "source_uri": "screens/settings-valuation/SettingsValuation.html",
-      "etag": "W/\"1798468217759624000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/valuation/"
       ],
@@ -387,7 +387,7 @@
       "size": "390x884",
       "route": "/settings/valuation",
       "source_uri": "screens/settings-valuation/MobileSettingsValuation.html",
-      "etag": "W/\"1798468218265220000\"",
+      "etag": "W/\"1798501031002333000\"",
       "code_paths": [
         "src/app/(investor)/settings/valuation/"
       ],
@@ -402,7 +402,7 @@
       "size": "1440x1024",
       "route": "/*",
       "source_uri": "screens/loading-overlay/BlockingLoadingDesktop.html",
-      "etag": "W/\"1798470589248062000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/GlobalLoadingOverlay.tsx",
         "src/app/layout.tsx",
@@ -422,7 +422,7 @@
       "size": "390x884",
       "route": "/*",
       "source_uri": "screens/loading-overlay/BlockingLoadingMobile.html",
-      "etag": "W/\"1798470589248062000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/GlobalLoadingOverlay.tsx",
         "src/app/layout.tsx",

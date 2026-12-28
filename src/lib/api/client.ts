@@ -439,11 +439,11 @@ export class EstateScopeApiClient {
         if (!allRes.ok) {
           const err = (await allRes.json().catch(() => ({}))) as { error?: string };
           return {
-            feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
-            usedFallbackMock: true,
+            feed: applyProfileAndTriage([], profile, triageMap),
+            usedFallbackMock: false,
             errorMessage:
               err.error ||
-              `本番 API が HTTP ${allRes.status} を返したためモックデータへフォールバックしました。`,
+              `本番 API から物件データを取得できませんでした（HTTP ${allRes.status}）。しばらく待ってから「再読み込み」をお試しください。`,
           };
         }
 
@@ -478,9 +478,10 @@ export class EstateScopeApiClient {
         return { feed, usedFallbackMock: false };
       } catch {
         return {
-          feed: applyProfileAndTriage(MOCK_VIEWER_PROPERTIES, profile, triageMap),
-          usedFallbackMock: true,
-          errorMessage: '本番 API への接続に失敗したためモックデータで表示しています。',
+          feed: applyProfileAndTriage([], profile, triageMap),
+          usedFallbackMock: false,
+          errorMessage:
+            '本番 API への接続に失敗しました。ネットワーク状態またはバックエンド稼働状況を確認のうえ「再読み込み」をお試しください。',
         };
       }
     });
