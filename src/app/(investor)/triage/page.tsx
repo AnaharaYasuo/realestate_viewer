@@ -1084,6 +1084,54 @@ function HybridDailyFeedContent() {
               </td>
             </tr>
             <tr>
+              <th className="text-left font-bold text-[#4d4d4d] bg-[#f2f2f2]">建ぺい率 / 容積率</th>
+              <td className="text-[#1a1a1a] es-numeric">
+                <span>
+                  {item.buildingCoveragePct != null ? `${item.buildingCoveragePct}%` : '—'} /{' '}
+                  {item.floorAreaRatioPct != null ? `${item.floorAreaRatioPct}%` : '—'}
+                </span>
+                {item.zoning && (
+                  <span className="ml-1.5 text-[11px] text-[#666666] font-normal">
+                    （{item.zoning}）
+                  </span>
+                )}
+              </td>
+            </tr>
+            {item.landAreaM2 != null &&
+              item.landAreaM2 > 0 &&
+              item.floorAreaRatioPct != null &&
+              item.floorAreaRatioPct > 0 && (() => {
+                const maxFloorArea = Math.round(item.landAreaM2 * (item.floorAreaRatioPct / 100));
+                const rentableArea = Math.round(maxFloorArea * 0.82);
+                const maxBldgArea =
+                  item.buildingCoveragePct != null && item.buildingCoveragePct > 0
+                    ? Math.round(item.landAreaM2 * (item.buildingCoveragePct / 100))
+                    : null;
+                const farUtilPct =
+                  item.buildingAreaM2 != null && maxFloorArea > 0
+                    ? Math.round((item.buildingAreaM2 / maxFloorArea) * 100)
+                    : null;
+                return (
+                  <tr>
+                    <th className="text-left font-bold text-[#00428c] bg-[#f0f9ff]">
+                      最大延床 / レンタブル
+                    </th>
+                    <td className="text-[#1a1a1a] es-numeric bg-[#f0f9ff]/40">
+                      <div className="font-bold text-[#00428c]">
+                        最大延床 {maxFloorArea.toLocaleString('ja-JP')}㎡ / レンタブル約{' '}
+                        {rentableArea.toLocaleString('ja-JP')}㎡
+                        <span className="ml-1 text-[10px] font-normal text-[#4d4d4d]">(82%)</span>
+                      </div>
+                      <div className="text-[11px] text-[#4d4d4d] mt-0.5">
+                        {maxBldgArea !== null && `最大建築 ${maxBldgArea.toLocaleString('ja-JP')}㎡`}
+                        {maxBldgArea !== null && farUtilPct !== null && ' ・ '}
+                        {farUtilPct !== null && `現況容積消化率 ${farUtilPct}%`}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })()}
+            <tr>
               <th className="text-left font-bold text-[#4d4d4d] bg-[#f2f2f2]">P10 / DCF理論</th>
               <td className="text-[#1a1a1a] es-numeric">
                 {item.evaluation.p10PriceMan
