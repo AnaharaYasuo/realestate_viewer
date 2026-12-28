@@ -12,3 +12,7 @@ coverage/
 .aistudio/
 .antigravity/
 .worktrees/
+
+# Python cache
+__pycache__/
+*.pyc
