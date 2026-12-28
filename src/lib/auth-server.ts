@@ -6,7 +6,7 @@ import type { AllowlistEntry, UserSession } from '@/types/realestate';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 8; // 8 hours
 const DEFAULT_PREVIEW_OWNER_EMAIL = 'owner@estatescope.jp';
 const DEFAULT_PREVIEW_MEMBER_EMAIL = 'member@estatescope.jp';
-const IAP_JWKS_URL = 'https://www.gstatic.com/iap/verify/public_key-jwk';
+const IAP_PUBLIC_KEYS_URL = 'https://www.gstatic.com/iap/verify/public_key';
 const IAP_ISSUER = 'https://cloud.google.com/iap';
 
 interface AuthGlobalState {
@@ -257,13 +257,28 @@ export function extractBearerToken(req: NextRequest): string | null {
   return header.slice(7).trim() || null;
 }
 
+export async function fetchIapPublicKeys(): Promise<Record<string, string> | null> {
+  const certsRes = await fetch(IAP_PUBLIC_KEYS_URL, { next: { revalidate: 3600 } });
+  if (!certsRes.ok) {
+    console.error(`[IAP] Failed to fetch public keys: HTTP ${certsRes.status}`);
+    return null;
+  }
+  const pubkeys = (await certsRes.json()) as unknown;
+  if (!pubkeys || typeof pubkeys !== 'object' || Array.isArray(pubkeys)) {
+    console.error('[IAP] Unexpected public key payload format');
+    return null;
+  }
+  return pubkeys as Record<string, string>;
+}
+
 /**
  * Verifies Google Cloud IAP headers when IAP_ENABLED=true.
  * Strictly requires IAP_AUDIENCE and cryptographically validates X-Goog-IAP-JWT-Assertion
- * against Google's IAP JWK public keys (no unsigned header fallback).
+ * against Google's IAP PEM public keys (no unsigned header fallback).
  */
 export async function verifyIapHeaders(
-  req: NextRequest
+  req: NextRequest,
+  getPublicKeys: () => Promise<Record<string, string> | null> = fetchIapPublicKeys
 ): Promise<
   | { status: 'disabled' }
   | { status: 'misconfigured' }
@@ -282,29 +297,34 @@ export async function verifyIapHeaders(
 
   const iapJwt = req.headers.get('x-goog-iap-jwt-assertion')?.trim();
   if (!iapJwt) {
+    console.error('[IAP] Missing X-Goog-IAP-JWT-Assertion header');
     return { status: 'unauthenticated' };
   }
 
   let verifiedEmail = '';
   try {
-    const client = new OAuth2Client();
-    const certsRes = await fetch(IAP_JWKS_URL, { next: { revalidate: 3600 } });
-    if (!certsRes.ok) {
+    const pubkeys = await getPublicKeys();
+    if (!pubkeys) {
       return { status: 'unauthenticated' };
     }
-    const jwks = (await certsRes.json()) as { keys: Array<Record<string, unknown>> };
+    const client = new OAuth2Client();
     const ticket = await client.verifySignedJwtWithCertsAsync(
       iapJwt,
-      jwks as unknown as Record<string, string>,
+      pubkeys,
       iapAudience,
       [IAP_ISSUER]
     );
     const payload = ticket.getPayload();
     if (!payload?.email) {
+      console.error('[IAP] Verified JWT payload is missing email claim');
       return { status: 'unauthenticated' };
     }
     verifiedEmail = payload.email.toLowerCase();
-  } catch {
+  } catch (err) {
+    console.error(
+      '[IAP] JWT verification failed:',
+      err instanceof Error ? err.message : String(err)
+    );
     return { status: 'unauthenticated' };
   }
 
