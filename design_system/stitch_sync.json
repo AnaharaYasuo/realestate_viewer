@@ -1,35 +1,440 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T15:33:00Z",
-  "last_change_summary": "Issue #44: Added clickable ConceptHint explainers for DCF/ML/financing terms and Section 3 held reference masters (rent, land price, hazard, etc.) to /settings/valuation (screens 14/14m).",
+  "last_synced_at": "2026-12-28T15:55:00Z",
+  "last_change_summary": "Issue #44: Added clickable ConceptHint explainers, Section 3 reference masters (/settings/valuation), /triage detail pane improvements (vertical Strengths/DD, sentiment badges, DCF breakdown, coverage/FAR & rentable volume), and concise ExternalAiConsultPanel prompt + URL-first + PNG capture copy.",
   "screens": [
-    { "id": "node_5964822641581719026", "title": "EstateScope — Daily Feed (Public / Member)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
-    { "id": "node_11069223841492453516", "title": "EstateScope — Daily Feed (Owner)", "device": "DESKTOP", "size": "1440x1024", "route": "/triage" },
-    { "id": "node_7474293787079616923", "title": "03_Mobile_日次フィード_一般・会員版", "device": "MOBILE", "size": "390x884", "route": "/triage" },
-    { "id": "node_1696273259028440406", "title": "04_Mobile_日次フィード_オーナー版", "device": "MOBILE", "size": "390x884", "route": "/triage" },
-    { "id": "node_14563060397391195878", "title": "05_Desktop_相場観・割安分布＆市場答え合わせ", "device": "DESKTOP", "size": "1440x1024", "route": "/market" },
-    { "id": "node_6601158440004490573", "title": "05m_Mobile_相場観・割安分布 (/market)", "device": "MOBILE", "size": "390x884", "route": "/market" },
-    { "id": "node_13922515967575628284", "title": "06_Desktop_買い付け候補の比較・決裁ボード", "device": "DESKTOP", "size": "1440x1024", "route": "/decisions" },
-    { "id": "node_8498739494033025334", "title": "06m_Mobile_買い付け候補の比較・決裁ボード (/decisions)", "device": "MOBILE", "size": "390x884", "route": "/decisions" },
-    { "id": "node_12500906782313562721", "title": "07_Mobile_即席セカンドオピニオン", "device": "MOBILE", "size": "390x894", "route": "/second-opinion" },
-    { "id": "node_14249539926921805445", "title": "07d_Desktop_即席セカンドオピニオン (/second-opinion)", "device": "DESKTOP", "size": "1440x1024", "route": "/second-opinion" },
-    { "id": "node_3880496588217504643", "title": "08_Desktop_マイ条件プリセット設定 (/settings)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings" },
-    { "id": "node_8680305649862193553", "title": "08b_Desktop_マイ条件プリセット_未作成（空状態）", "device": "DESKTOP", "size": "1440x1024", "route": "/settings" },
-    { "id": "node_9566872044212365845", "title": "08m_Mobile_マイ条件プリセット設定 (/settings)", "device": "MOBILE", "size": "390x884", "route": "/settings" },
-    { "id": "node_10923031929750133211", "title": "08bm_Mobile_マイ条件プリセット_未作成（空状態）", "device": "MOBILE", "size": "390x884", "route": "/settings" },
-    { "id": "node_12468781475907593736", "title": "08c_Desktop_融資前提＆30:35:35税務 (/settings/financing)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/financing" },
-    { "id": "node_15455168945933065046", "title": "08cm_Mobile_融資前提＆30:35:35税務 (/settings/financing)", "device": "MOBILE", "size": "390x884", "route": "/settings/financing" },
-    { "id": "node_16153036905146026828", "title": "09_Desktop_日次割安ピックアップ_Slack連携案 (/triage)", "device": "DESKTOP", "size": "1440x1055", "route": "/triage" },
-    { "id": "node_12106308781337905129", "title": "10_Mobile_日次割安ピックアップ_一覧 (/triage)", "device": "MOBILE", "size": "390x884", "route": "/triage" },
-    { "id": "node_10339914170359021782", "title": "11_Mobile_日次割安ピックアップ_詳細シート (/triage)", "device": "MOBILE", "size": "390x884", "route": "/triage" },
-    { "id": "node_11395371339787081885", "title": "12_Desktop_ピックアップ一次フィルタ (/settings/filters)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/filters" },
-    { "id": "node_2094029627127710680", "title": "12m_Mobile_ピックアップ一次フィルタ (/settings/filters)", "device": "MOBILE", "size": "390x884", "route": "/settings/filters" },
-    { "id": "node_8577275435533416246", "title": "13_Desktop_システム・管理者設定 (/settings/admin)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/admin" },
-    { "id": "node_4999791471301236114", "title": "13m_Mobile_システム・管理者設定 (/settings/admin)", "device": "MOBILE", "size": "390x884", "route": "/settings/admin" },
-    { "id": "node_5956202451227966212", "title": "14_Desktop_査定・DCF・ML計算モデル設定 (/settings/valuation)", "device": "DESKTOP", "size": "1440x1024", "route": "/settings/valuation" },
-    { "id": "node_8898559302735146680", "title": "14m_Mobile_査定・DCF・ML計算モデル設定 (/settings/valuation)", "device": "MOBILE", "size": "390x884", "route": "/settings/valuation" },
-    { "id": "node_16202363198124470731", "title": "15_Desktop_API通信中ブロッキングローディング状態", "device": "DESKTOP", "size": "1440x1024", "route": "/*" },
-    { "id": "node_11080516165174999518", "title": "15m_Mobile_API通信中ブロッキングローディング状態", "device": "MOBILE", "size": "390x884", "route": "/*" }
-  ]
+    {
+      "id": "node_5964822641581719026",
+      "title": "EstateScope — Daily Feed (Public / Member)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/triage",
+      "source_uri": "screens/daily-feed-public/DailyFeedPublic.html",
+      "etag": "W/\"1798468210541275000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_11069223841492453516",
+      "title": "EstateScope — Daily Feed (Owner)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/triage",
+      "source_uri": "screens/daily-feed-owner/DailyFeedOwner.html",
+      "etag": "W/\"1798468211044622000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_7474293787079616923",
+      "title": "03_Mobile_日次フィード_一般・会員版",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage",
+      "source_uri": "screens/mobile-feed-public/MobileFeedPublic.html",
+      "etag": "W/\"1798468210841366000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_1696273259028440406",
+      "title": "04_Mobile_日次フィード_オーナー版",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage",
+      "source_uri": "screens/mobile-feed-owner/MobileFeedOwner.html",
+      "etag": "W/\"1798468211531618000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_14563060397391195878",
+      "title": "05_Desktop_相場観・割安分布＆市場答え合わせ",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/market",
+      "source_uri": "screens/market-scatter/MarketScatterAnalysis.html",
+      "etag": "W/\"1798468212379271000\"",
+      "code_paths": [
+        "src/app/(investor)/market/"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_6601158440004490573",
+      "title": "05m_Mobile_相場観・割安分布 (/market)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/market",
+      "source_uri": "screens/market-scatter/MobileMarketScatter.html",
+      "etag": "W/\"1798468213134464000\"",
+      "code_paths": [
+        "src/app/(investor)/market/"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_13922515967575628284",
+      "title": "06_Desktop_買い付け候補の比較・決裁ボード",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/decisions",
+      "source_uri": "screens/comparison-board/ComparisonBoard.html",
+      "etag": "W/\"1798468213388692000\"",
+      "code_paths": [
+        "src/app/(investor)/decisions/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_8498739494033025334",
+      "title": "06m_Mobile_買い付け候補の比較・決裁ボード (/decisions)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/decisions",
+      "source_uri": "screens/comparison-board/MobileComparisonBoard.html",
+      "etag": "W/\"1798468214148467000\"",
+      "code_paths": [
+        "src/app/(investor)/decisions/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_12500906782313562721",
+      "title": "07_Mobile_即席セカンドオピニオン",
+      "device": "MOBILE",
+      "size": "390x894",
+      "route": "/second-opinion",
+      "source_uri": "screens/mobile-instant-diagnosis/MobileInstantDiagnosis.html",
+      "etag": "W/\"1798468214655403000\"",
+      "code_paths": [
+        "src/app/(investor)/second-opinion/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_14249539926921805445",
+      "title": "07d_Desktop_即席セカンドオピニオン (/second-opinion)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/second-opinion",
+      "source_uri": "screens/mobile-instant-diagnosis/DesktopInstantDiagnosis.html",
+      "etag": "W/\"1798468214442934000\"",
+      "code_paths": [
+        "src/app/(investor)/second-opinion/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_3880496588217504643",
+      "title": "08_Desktop_マイ条件プリセット設定 (/settings)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings",
+      "source_uri": "screens/settings-presets/SettingsPresets.html",
+      "etag": "W/\"1798468215224925000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_8680305649862193553",
+      "title": "08b_Desktop_マイ条件プリセット_未作成（空状態）",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings",
+      "source_uri": "screens/settings-presets/SettingsPresetsEmpty.html",
+      "etag": "W/\"1798468215977715000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_9566872044212365845",
+      "title": "08m_Mobile_マイ条件プリセット設定 (/settings)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings",
+      "source_uri": "screens/settings-presets/MobileSettingsPresets.html",
+      "etag": "W/\"1798468215758232000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_10923031929750133211",
+      "title": "08bm_Mobile_マイ条件プリセット_未作成（空状態）",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings",
+      "source_uri": "screens/settings-presets/MobileSettingsPresetsEmpty.html",
+      "etag": "W/\"1798468216179579000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/page.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_12468781475907593736",
+      "title": "08c_Desktop_融資前提＆30:35:35税務 (/settings/financing)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings/financing",
+      "source_uri": "screens/settings-financing/SettingsFinancing.html",
+      "etag": "W/\"1798468216551118000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/financing/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_15455168945933065046",
+      "title": "08cm_Mobile_融資前提＆30:35:35税務 (/settings/financing)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings/financing",
+      "source_uri": "screens/settings-financing/MobileSettingsFinancing.html",
+      "etag": "W/\"1798468216776874000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/financing/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_16153036905146026828",
+      "title": "09_Desktop_日次割安ピックアップ_Slack連携案 (/triage)",
+      "device": "DESKTOP",
+      "size": "1440x1055",
+      "route": "/triage",
+      "source_uri": "screens/daily-bargain-picks/DailyBargainPicksOwner.html",
+      "etag": "W/\"1798468211660498000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_12106308781337905129",
+      "title": "10_Mobile_日次割安ピックアップ_一覧 (/triage)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage",
+      "source_uri": "screens/daily-bargain-picks/MobileDailyBargainPicksList.html",
+      "etag": "W/\"1798468211893844000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_10339914170359021782",
+      "title": "11_Mobile_日次割安ピックアップ_詳細シート (/triage)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/triage",
+      "source_uri": "screens/daily-bargain-picks/MobileDailyBargainPicksSheet.html",
+      "etag": "W/\"1798468212139113000\"",
+      "code_paths": [
+        "src/app/(investor)/triage/",
+        "src/components/investor/InvestorShell.tsx",
+        "src/components/investor/OwnerRightDiagnosisPane.tsx"
+      ],
+      "required_tokens": [
+        "#00428c"
+      ]
+    },
+    {
+      "id": "node_11395371339787081885",
+      "title": "12_Desktop_ピックアップ一次フィルタ (/settings/filters)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings/filters",
+      "source_uri": "screens/settings-filters/SettingsFilters.html",
+      "etag": "W/\"1798468217355002000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/filters/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_2094029627127710680",
+      "title": "12m_Mobile_ピックアップ一次フィルタ (/settings/filters)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings/filters",
+      "source_uri": "screens/settings-filters/MobileSettingsFilters.html",
+      "etag": "W/\"1798469627592363000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/filters/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_8577275435533416246",
+      "title": "13_Desktop_システム・管理者設定 (/settings/admin)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings/admin",
+      "source_uri": "screens/settings-admin/SettingsAdmin.html",
+      "etag": "W/\"1798470589248062000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/admin/",
+        "src/components/AllowlistAdminView.tsx"
+      ],
+      "required_tokens": [
+        "AllowlistAdminView"
+      ]
+    },
+    {
+      "id": "node_4999791471301236114",
+      "title": "13m_Mobile_システム・管理者設定 (/settings/admin)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings/admin",
+      "source_uri": "screens/settings-admin/MobileSettingsAdmin.html",
+      "etag": "W/\"1798470589248062000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/admin/",
+        "src/components/AllowlistAdminView.tsx"
+      ],
+      "required_tokens": [
+        "AllowlistAdminView"
+      ]
+    },
+    {
+      "id": "node_5956202451227966212",
+      "title": "14_Desktop_査定・DCF・ML計算モデル設定 (/settings/valuation)",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/settings/valuation",
+      "source_uri": "screens/settings-valuation/SettingsValuation.html",
+      "etag": "W/\"1798468217759624000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/valuation/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_8898559302735146680",
+      "title": "14m_Mobile_査定・DCF・ML計算モデル設定 (/settings/valuation)",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/settings/valuation",
+      "source_uri": "screens/settings-valuation/MobileSettingsValuation.html",
+      "etag": "W/\"1798468218265220000\"",
+      "code_paths": [
+        "src/app/(investor)/settings/valuation/"
+      ],
+      "required_tokens": [
+        "#5109ad"
+      ]
+    },
+    {
+      "id": "node_16202363198124470731",
+      "title": "15_Desktop_API通信中ブロッキングローディング状態",
+      "device": "DESKTOP",
+      "size": "1440x1024",
+      "route": "/*",
+      "source_uri": "screens/loading-overlay/BlockingLoadingDesktop.html",
+      "etag": "W/\"1798470589248062000\"",
+      "code_paths": [
+        "src/components/GlobalLoadingOverlay.tsx",
+        "src/app/layout.tsx",
+        "src/app/globals.css",
+        "src/components/investor/InvestorShell.tsx"
+      ],
+      "required_tokens": [
+        "role=\"status\"",
+        "#00428c",
+        "処理が完了するまで操作できません"
+      ]
+    },
+    {
+      "id": "node_11080516165174999518",
+      "title": "15m_Mobile_API通信中ブロッキングローディング状態",
+      "device": "MOBILE",
+      "size": "390x884",
+      "route": "/*",
+      "source_uri": "screens/loading-overlay/BlockingLoadingMobile.html",
+      "etag": "W/\"1798470589248062000\"",
+      "code_paths": [
+        "src/components/GlobalLoadingOverlay.tsx",
+        "src/app/layout.tsx",
+        "src/app/globals.css",
+        "src/components/investor/InvestorShell.tsx"
+      ],
+      "required_tokens": [
+        "role=\"status\"",
+        "#00428c",
+        "処理が完了するまで操作できません"
+      ]
+    }
+  ],
+  "schema_version": 2
 }

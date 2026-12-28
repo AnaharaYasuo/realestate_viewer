@@ -20,6 +20,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
+import ExternalAiConsultPanel from '@/components/investor/ExternalAiConsultPanel';
+import { buildExternalAiContextFromProperty } from '@/lib/domain/externalAiPrompt';
 import {
   PASS_REASON_LABELS,
   PROPERTY_CATEGORY_LABELS,
@@ -200,6 +202,7 @@ function HybridDailyFeedContent() {
     summary,
     loadingFeed,
     profiles,
+    activeProfile,
     activeChannel,
     setActiveChannel,
     ownerInboxBox,
@@ -915,6 +918,8 @@ function HybridDailyFeedContent() {
     );
   };
 
+  const detailAccent = isOwner ? 'owner' : 'public';
+
   const renderDetailContent = (item: ViewerPropertyItem) => {
     const { strengths, cautions, fromAiReport } = getStrengthsAndCautions(item);
     const safeHref = getSafeExternalHref(item.pageUrl);
@@ -1246,6 +1251,13 @@ function HybridDailyFeedContent() {
             </a>
           )}
         </div>
+
+        {/* External AI Second-Opinion Launcher (Role-safe: Owner financing/bid fields omitted for Guest/Member) */}
+        <ExternalAiConsultPanel
+          context={buildExternalAiContextFromProperty(item, activeProfile, isOwner)}
+          accent={detailAccent}
+          compact
+        />
 
         {/* Guest Upgrade Prompt (Non-intrusive, strictly NO Owner controls exposed) */}
         {isGuest && (

@@ -153,9 +153,49 @@
 - **参照カウント方式トラッカー（`src/lib/api/loadingTracker.ts`）**:
   - `beginBlockingLoad(label)` / `withBlockingLoad(label, task)` / `useBlockingLoadingState()` により、複数の非同期 API 通信が並列実行されても全リクエスト完了（エラー終了含む）までローディング状態を維持し、確実に解除する。
 - **操作ブロックと DADS v2.18.5 アクセシビリティ要件（`src/components/GlobalLoadingOverlay.tsx`, `src/components/investor/InvestorShell.tsx`）**:
-  - ローディング中はルートレイアウトに常設した全画面オーバーレイ（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`）を表示し、高コントラスト枠線（`#00428c` 2px）・ローディングスピナーアイコン・状態テキスト＋操作不可案内を併記する。
-  - `InvestorShell` のメインコンテナへ HTML 標準 `inert` 属性および `aria-busy` を付与し、さらにアクティブフォーカス解除とキー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作をすべてブロックする。
+  - **0ms 即時操作ロック**: ローディング開始と同時に `InvestorShell` へ HTML 標準 `inert` / `aria-busy` を付与し、さらに透明ポインター吸収層（`global-loading-lock`）・アクティブフォーカス解除・キー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作を即座にブロックする。
+  - **500ms 表示ディレイ ＆ 350ms 最小表示時間（Issue #48）**: 短時間通信（`500ms` 未満）でのチラつきを防止するため、視覚的な暗転オーバーレイ・スピナーカード（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`、高コントラスト枠線 `#00428c` 2px）は `LOADING_SHOW_DELAY_MS = 500` を超えた場合のみ表示する。いったん表示を開始した場合は境界時間でのフラッシュを防ぐため `LOADING_MIN_VISIBLE_MS = 350` 以上表示してから解除する。
   - `@media (prefers-reduced-motion: no-preference)` によるオプトイン回転と `@media (forced-colors: active)` 枠線維持に準拠する。
 - **適用範囲**:
   - `EstateScopeApiClient` 全非同期 API 通信（物件フィード・件数集計・税務スキーマ・税務試算・AI ブリーフ・URL/手動査定・ピックアップフィルタ取得/保存）
   - `InvestorProvider`（IAP セッション確認・ログアウト）、`AuthModal`、`AllowlistAdminView`、`/settings/valuation`
+
+---
+
+## 10. Stitch ワイヤーフレーム参照・整合チェックの恒久機械ガード (Issue #42)
+
+- **マニフェスト v2 構造（`design_system/stitch_sync.json`）**:
+  - 全 27 画面に Google Stitch 実サーバーから取得した `source_uri`・`etag` および実装ファイル紐付け `code_paths`・必須トークン `required_tokens` を記録。
+- **3 層機械検証（`scripts/stitch_guard.py`）**:
+  1. **マニフェスト＆ETag 整合**: 全画面の必須メタデータ検証、および `--verify-remote` / `--refresh-etags` による Google Stitch MCP v2 実サーバーとの ETag 突合。
+  2. **ルート網羅性**: `src/app/(investor)/**/page.tsx` の全画面が `stitch_sync.json` の `code_paths` に紐づいていることを検証（未登録画面の追加をブロック）。
+  3. **ワイヤーフレーム由来トークン突合**: 各画面の `required_tokens`（DADS キーカラー・必須ラベル・アクセシビリティ属性等）が対応コードに維持されていることを自動検証。
+- **恒久適用ポイント**:
+  - ローカル: `.githooks/pre-push` および `.agents/scripts/hook_guard.py`
+  - CI: `.github/workflows/test.yml`（`python3 scripts/stitch_guard.py --verify-manifest .` および `tests/ci/test_stitch_guard.py`）
+
+---
+
+## 11. 外部 AI セカンドオピニオン連携＆相談テンプレート切替 (Issue #37)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 更新ノード）**:
+  - `07d_Desktop_即席セカンドオピニオン (/second-opinion)` (`node_14249539926921805445`)
+  - `07_Mobile_即席セカンドオピニオン` (`node_12500906782313562721`)
+  - `EstateScope — Daily Feed (Owner)` (`node_11069223841492453516`)
+  - `11_Mobile_日次割安ピックアップ_詳細シート (/triage)` (`node_10339914170359021782`)
+- **対応外部 AI（URL クエリによるプロンプトプリセット対応 4 サービス）**:
+  - ChatGPT (`https://chatgpt.com/?q=...`)
+  - Perplexity (`https://www.perplexity.ai/search?q=...`) — 「エリア・ハザード裏取り」テンプレート選択時に推奨バッジを表示
+  - Claude (`https://claude.ai/new?q=...`)
+  - Grok (`https://grok.com/?q=...`)
+- **ハイブリッド動作＆URL 文字数安全弁 (`src/lib/domain/externalAiPrompt.ts`)**:
+  - 日本語 UTF-8 パーセントエンコードによる URL 膨張を考慮し、URL クエリには安全上限（3,600 文字以内）に自動切り詰めしたコンパクト版プロンプトをプリセットしつつ、リンククリック時にフル版 Markdown プロンプトをクリップボードへ同時コピーする。
+- **相談テンプレート（観点）4 種切替 (`src/components/investor/ExternalAiConsultPanel.tsx`)**:
+  1. `総合判定`（買い／指値／見送り）
+  2. `エリア・ハザード裏取り`
+  3. `指値・仲介交渉`
+  4. `銀行持ち込み相談`
+  - 送信前プレビュー、追加メモ入力（URL プリセットとフル版双方へ即時反映）、フル版コピー機能を備える。
+- **配置と 3 ロール分離**:
+  - `/second-opinion`（Owner 専用）および `/triage` の物件詳細ペイン／モバイル詳細シートの両方に共通コンポーネントとして配置。
+  - Guest / Member セッション時は `includeOwnerContext: false` により、Owner 専用情報（目標指値・融資前提・税引後 CF・DSCR・地雷仮説）をプロンプトへ一切混入しない。
