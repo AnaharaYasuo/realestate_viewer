@@ -29,12 +29,15 @@ function setNestedValue(
   let cur = root;
   for (let i = 0; i < parts.length - 1; i++) {
     const k = parts[i];
-    if (!Object.prototype.hasOwnProperty.call(cur, k) || !cur[k] || typeof cur[k] !== 'object') {
+    if (!Object.hasOwn(cur, k) || !cur[k] || typeof cur[k] !== 'object') {
       cur[k] = {};
     }
     cur = cur[k] as Record<string, unknown>;
   }
-  cur[parts[parts.length - 1]] = val;
+  const lastKey = parts.at(-1);
+  if (lastKey) {
+    cur[lastKey] = val;
+  }
   return root;
 }
 
@@ -56,8 +59,9 @@ export default function FinancingSettingsPage() {
     const merged: Record<string, unknown> = structuredClone(base);
     for (const [grp, vals] of Object.entries(override)) {
       if (vals && typeof vals === 'object') {
+        const existing = merged[grp] as Record<string, unknown> | undefined;
         merged[grp] = {
-          ...((merged[grp] as Record<string, unknown>) || {}),
+          ...existing,
           ...(vals as Record<string, unknown>),
         };
       }

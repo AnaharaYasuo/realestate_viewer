@@ -106,7 +106,7 @@ export default function ValuationModelSettingsPage() {
 
   useEffect(() => {
     if (isOwner) {
-      loadConfig();
+      void loadConfig();
     }
   }, [isOwner]);
 
