@@ -1,0 +1,180 @@
+name: Deploy Production
+
+on:
+  push:
+    branches:
+      - production
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-and-scan:
+    name: Run Security Scan
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Run Trivy vulnerability scanner in IaC mode
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          scan-ref: 'terraform/'
+          severity: 'CRITICAL,HIGH'
+          trivyignores: '.trivyignore'
+          exit-code: '1'
+
+  build-and-push:
+    name: Build & Push Viewer Container
+    needs: test-and-scan
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+    steps:
+      - name: Notice when GCP secrets are not configured
+        if: env.GCP_WIF == '' || env.GCP_SA == ''
+        run: |
+          echo "::warning::GCP_WORKLOAD_IDENTITY_PROVIDER / GCP_SERVICE_ACCOUNT secrets are not configured yet. Skipping production container build."
+
+      - name: Checkout repository
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check package.json existence
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        id: pkg
+        run: |
+          if [ -f package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::package.json not present yet on production. Skipping container build."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && steps.pkg.outputs.exists == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && steps.pkg.outputs.exists == 'true'
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure Docker for Artifact Registry
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && steps.pkg.outputs.exists == 'true'
+        run: gcloud auth configure-docker asia-northeast1-docker.pkg.dev --quiet
+
+      - name: Set up Docker Buildx
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && steps.pkg.outputs.exists == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push Docker image
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && steps.pkg.outputs.exists == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            asia-northeast1-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/realestate-crawler-prod/web:latest
+            asia-northeast1-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/realestate-crawler-prod/web:${{ github.sha }}
+
+  terraform-apply:
+    name: Terraform Apply (Viewer Production Infrastructure)
+    needs: build-and-push
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+    steps:
+      - name: Notice when GCP secrets are not configured
+        if: env.GCP_WIF == '' || env.GCP_SA == ''
+        run: |
+          echo "::warning::GCP secrets are not configured yet. Skipping Terraform apply."
+
+      - name: Checkout repository
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.8.0
+
+      - name: Terraform Init
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        working-directory: ./terraform
+        run: terraform init
+
+      - name: Terraform Apply
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        working-directory: ./terraform
+        run: terraform apply -auto-approve -var="project_id=${GCP_PROJECT_ID}" -var="environment=prod"
+
+  deploy-cloud-run:
+    name: Update Cloud Run Viewer Service
+    needs: terraform-apply
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+    steps:
+      - name: Notice when GCP secrets are not configured
+        if: env.GCP_WIF == '' || env.GCP_SA == ''
+        run: |
+          echo "::warning::GCP secrets are not configured yet. Skipping Cloud Run service update."
+
+      - name: Checkout repository
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && hashFiles('package.json') != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && hashFiles('package.json') != ''
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Update Cloud Run Service Image
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && hashFiles('package.json') != ''
+        run: |
+          gcloud run services update realestate-web-prod \
+            --image="asia-northeast1-docker.pkg.dev/${GCP_PROJECT_ID}/realestate-crawler-prod/web:${{ github.sha }}" \
+            --region=asia-northeast1

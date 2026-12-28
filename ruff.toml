@@ -1,0 +1,2 @@
+# Ruff config (python: scripts/ci, tests/ci, integration/)
+extend-exclude = [".worktrees", "node_modules", ".next"]
