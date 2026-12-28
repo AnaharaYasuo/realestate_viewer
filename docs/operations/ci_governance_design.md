@@ -64,7 +64,7 @@
 
 以下のシークレットを設定すると、外部品質ゲートおよび GCP 本番デプロイが完全自動で稼働します（未設定時は CI をブロックせず安全にスキップします）。
 
-1. **GCP WIF / Project**: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCP_PROJECT_ID` (既定: `sumifu`)
+1. **GCP WIF / Project / IAP**: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCP_PROJECT_ID` (既定: `sumifu`), `TF_VAR_ALLOWED_GOOGLE_EMAILS`（JSON 配列形式、例: `["user@example.com"]`。`deploy-production.yml` / `terraform-plan.yml` から `TF_VAR_allowed_google_emails` として Terraform へ注入）
 2. **SonarCloud**: `SONAR_TOKEN`（プロジェクト `AnaharaYasuo_realestate_viewer` / 組織 `anaharayasuo`）
 3. **Snyk**: `SNYK_TOKEN`
 4. **CodeRabbit**: GitHub App の対象リポジトリに `AnaharaYasuo/realestate_viewer` を追加
