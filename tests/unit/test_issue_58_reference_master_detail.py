@@ -20,7 +20,7 @@ class TestIssue58ReferenceMasterDetail(unittest.TestCase):
     def test_detail_drawer_supports_dialog_a11y_search_and_pagination(self) -> None:
         drawer_src = (ROOT / "src/components/investor/ReferenceMasterDetailDrawer.tsx").read_text(encoding="utf-8")
         for token in (
-            'role="dialog"',
+            "<dialog",
             'aria-modal="true"',
             "Escape",
             "/api/backend/viewer/reference-masters/",

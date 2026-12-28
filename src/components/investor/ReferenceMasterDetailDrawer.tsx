@@ -66,41 +66,38 @@ function formatSyncDate(iso: string | null): string {
   });
 }
 
+function toSafePrimitiveString(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value);
+}
+
+function formatNumericCell(n: number, fmt: 'yen' | 'int' | 'float' | 'pct'): string {
+  if (fmt === 'yen') return `${Math.round(n).toLocaleString('ja-JP')}円`;
+  if (fmt === 'int') return Math.round(n).toLocaleString('ja-JP');
+  if (fmt === 'float') return n.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+  return `${n.toFixed(2)}%`;
+}
+
 function formatCellValue(value: unknown, fmt: MasterColumnDef['format']): string {
   if (value === null || value === undefined || value === '') return '—';
   if (fmt === 'bool') {
     return value === true || value === 1 || value === 'true' ? '該当' : 'なし';
   }
   if (fmt === 'datetime') {
-    return formatSyncDate(String(value));
+    return formatSyncDate(toSafePrimitiveString(value));
   }
-  if (fmt === 'yen') {
+  if (fmt === 'yen' || fmt === 'int' || fmt === 'float' || fmt === 'pct') {
     const n = Number(value);
-    if (!Number.isFinite(n)) return String(value);
-    return `${Math.round(n).toLocaleString('ja-JP')}円`;
+    return Number.isFinite(n) ? formatNumericCell(n, fmt) : toSafePrimitiveString(value);
   }
-  if (fmt === 'int') {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return String(value);
-    return Math.round(n).toLocaleString('ja-JP');
-  }
-  if (fmt === 'float') {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return String(value);
-    return n.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
-  }
-  if (fmt === 'pct') {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return String(value);
-    return `${n.toFixed(2)}%`;
-  }
-  return String(value);
+  return toSafePrimitiveString(value);
 }
 
 export default function ReferenceMasterDetailDrawer({
   master,
   onClose,
-}: ReferenceMasterDetailDrawerProps) {
+}: Readonly<ReferenceMasterDetailDrawerProps>) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [limit, setLimit] = useState(50);
@@ -185,16 +182,19 @@ export default function ReferenceMasterDetailDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reference-master-detail-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-5xl h-full bg-white border-l-2 border-[#00428c] shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        type="button"
+        aria-label="詳細ドロワーの背景を閉じて戻る"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/50 cursor-default border-0 p-0"
+      />
+      <dialog
+        open
+        aria-modal="true"
+        aria-labelledby="reference-master-detail-title"
+        className="relative z-10 m-0 ml-auto w-full max-w-5xl h-full max-h-none bg-white border-0 border-l-2 border-[#00428c] shadow-2xl flex flex-col overflow-hidden p-0"
+      >
         {/* Header */}
         <header className="px-4 lg:px-6 py-4 bg-[#f9fafb] border-b border-[#949494] flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-1">
@@ -331,7 +331,7 @@ export default function ReferenceMasterDetailDrawer({
             </div>
           )}
 
-          {!error && detail && detail.rows.length === 0 && (
+          {!error && detail?.rows.length === 0 && (
             <div className="py-12 text-center space-y-2">
               <p className="text-[14px] font-bold text-[#1a1a1a]">該当するレコードがありません</p>
               <p className="text-[12px] text-[#4d4d4d]">
@@ -421,7 +421,7 @@ export default function ReferenceMasterDetailDrawer({
             </button>
           </div>
         </footer>
-      </div>
+      </dialog>
     </div>
   );
 }
