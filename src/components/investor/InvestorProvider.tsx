@@ -1,0 +1,579 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { UserSession } from '@/types/realestate';
+import type { AuthConfig } from '@/components/AuthGate';
+import type {
+  AiInvestmentBrief,
+  EstateScopeRole,
+  FeedDensity,
+  OfficialChannelId,
+  PropertyFeedResponse,
+  PropertyNote,
+  SearchProfile,
+  TaxProfileSchemaResponse,
+  TriageStatus,
+  TriageUpdateRequest,
+  ViewerPropertyItem,
+} from '@/types/estatescope';
+import {
+  EstateScopeApiClient,
+  getInitialApiMode,
+  loadLocalBriefsMap,
+  loadLocalFavorites,
+  loadLocalNotesMap,
+  loadLocalProfiles,
+  saveApiModePreference,
+  saveLocalFavorites,
+  saveLocalProfiles,
+  type ApiMode,
+} from '@/lib/api/client';
+import { DEFAULT_SEARCH_PROFILES, MOCK_TAX_PROFILE_SCHEMA } from '@/lib/api/mockData';
+import { evaluateProfileQualification } from '@/lib/domain/financeCalc';
+
+export interface UndoToastState {
+  message: string;
+  evaluationId: number;
+  previousTriage: ViewerPropertyItem['triage'];
+  previousBriefStatus: ViewerPropertyItem['briefStatus'];
+}
+
+export type ActiveChannelSelection =
+  | { type: 'official'; id: OfficialChannelId }
+  | { type: 'preset'; id: string };
+
+interface InvestorContextValue {
+  initialAuthConfig: AuthConfig;
+  sessionToken: string | null;
+  currentUser: UserSession | null;
+  role: EstateScopeRole;
+  isGuest: boolean;
+  isMember: boolean;
+  isOwner: boolean;
+  checkingSession: boolean;
+  iapError: string | null;
+  authModalOpen: boolean;
+  authModalReason: string | null;
+  openAuthModal: (reason?: string) => void;
+  closeAuthModal: () => void;
+  handleAuthenticated: (token: string, user: UserSession) => void;
+  handleLogout: () => Promise<void>;
+
+  apiMode: ApiMode;
+  setApiMode: (mode: ApiMode) => void;
+  apiClient: EstateScopeApiClient;
+
+  profiles: SearchProfile[];
+  activeProfile: SearchProfile;
+  setActiveProfileId: (id: string) => void;
+  upsertProfile: (profile: SearchProfile) => void;
+  deleteProfile: (id: string) => void;
+
+  // v2 Hybrid Daily Feed navigation state
+  activeChannel: ActiveChannelSelection;
+  setActiveChannel: (ch: ActiveChannelSelection) => void;
+  density: FeedDensity;
+  setDensity: (d: FeedDensity) => void;
+  ownerInboxBox: TriageStatus | null;
+  setOwnerInboxBox: (box: TriageStatus | null) => void;
+
+  // Member / Owner favorites
+  favorites: number[];
+  isFavorite: (evaluationId: number) => boolean;
+  toggleFavorite: (evaluationId: number) => void;
+
+  items: ViewerPropertyItem[];
+  summary: PropertyFeedResponse['summary'];
+  syncedAt: string;
+  loadingFeed: boolean;
+  usedFallbackMock: boolean;
+  feedNotice: string | null;
+  refreshFeed: () => Promise<void>;
+
+  // Owner-exclusive triage, briefs, notes, tax schema
+  triageProperty: (evaluationId: number, payload: TriageUpdateRequest, label?: string) => Promise<void>;
+  undoTriage: () => Promise<void>;
+  undoToast: UndoToastState | null;
+  dismissUndoToast: () => void;
+
+  addEvaluatedPropertyToShortlist: (item: ViewerPropertyItem) => void;
+
+  briefsMap: Record<number, AiInvestmentBrief>;
+  ensureBrief: (item: ViewerPropertyItem, forceRegenerate?: boolean) => Promise<AiInvestmentBrief>;
+
+  notesMap: Record<number, PropertyNote[]>;
+  addPropertyNote: (
+    evaluationId: number,
+    category: PropertyNote['category'],
+    body: string
+  ) => Promise<void>;
+
+  taxSchema: TaxProfileSchemaResponse;
+  taxSchemaLive: boolean;
+}
+
+const InvestorContext = createContext<InvestorContextValue | null>(null);
+
+export function useInvestorApp(): InvestorContextValue {
+  const ctx = useContext(InvestorContext);
+  if (!ctx) {
+    throw new Error('useInvestorApp must be used inside InvestorProvider');
+  }
+  return ctx;
+}
+
+export function InvestorProvider({
+  initialAuthConfig,
+  children,
+}: {
+  initialAuthConfig: AuthConfig;
+  children: ReactNode;
+}) {
+  // Security rule: keep session token strictly in React memory (never localStorage)
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
+  const [checkingSession, setCheckingSession] = useState(initialAuthConfig.iapEnabled);
+  const [iapError, setIapError] = useState<string | null>(null);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+
+  const [apiMode, setApiModeState] = useState<ApiMode>('live');
+  const [profiles, setProfiles] = useState<SearchProfile[]>(DEFAULT_SEARCH_PROFILES);
+  const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_SEARCH_PROFILES[0].id);
+
+  const [activeChannel, setActiveChannel] = useState<ActiveChannelSelection>({
+    type: 'official',
+    id: 'all',
+  });
+  const [density, setDensity] = useState<FeedDensity>('card');
+  const [ownerInboxBox, setOwnerInboxBox] = useState<TriageStatus | null>(null);
+  const [favorites, setFavorites] = useState<number[]>([]);
+
+  const [items, setItems] = useState<ViewerPropertyItem[]>([]);
+  const [syncedAt, setSyncedAt] = useState<string>('');
+  const [loadingFeed, setLoadingFeed] = useState(false);
+  const [usedFallbackMock, setUsedFallbackMock] = useState(false);
+  const [feedNotice, setFeedNotice] = useState<string | null>(null);
+
+  const [briefsMap, setBriefsMap] = useState<Record<number, AiInvestmentBrief>>({});
+  const [notesMap, setNotesMap] = useState<Record<number, PropertyNote[]>>({});
+  const [taxSchema, setTaxSchema] = useState<TaxProfileSchemaResponse>(MOCK_TAX_PROFILE_SCHEMA);
+  const [taxSchemaLive, setTaxSchemaLive] = useState(false);
+
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Derive v2 3-tier role strictly from verified session
+  const role: EstateScopeRole = useMemo(() => {
+    if (!currentUser || !sessionToken) return 'guest';
+    return currentUser.role === 'admin' ? 'owner' : 'member';
+  }, [currentUser, sessionToken]);
+
+  const isGuest = role === 'guest';
+  const isMember = role === 'member';
+  const isOwner = role === 'owner';
+
+  // Hydrate non-sensitive local preferences on mount
+  useEffect(() => {
+    setApiModeState(getInitialApiMode());
+    const storedProfiles = loadLocalProfiles();
+    setProfiles(storedProfiles);
+    const def = storedProfiles.find((p) => p.isDefault) ?? storedProfiles[0];
+    if (def) setActiveProfileId(def.id);
+    setFavorites(loadLocalFavorites());
+    setNotesMap(loadLocalNotesMap());
+    setBriefsMap(loadLocalBriefsMap());
+  }, []);
+
+  // Auto-authenticate behind Google Cloud Run IAP when enabled
+  useEffect(() => {
+    if (!initialAuthConfig.iapEnabled) {
+      setCheckingSession(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!active) return;
+        if (res.ok && data.authenticated && data.token && data.user) {
+          setSessionToken(data.token);
+          setCurrentUser(data.user);
+        } else if (data.iapEnabled && data.error) {
+          setIapError(data.error);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setIapError('認証状態の確認がタイムアウトしました。ページを再読み込みしてください。');
+        }
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [initialAuthConfig.iapEnabled]);
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? DEFAULT_SEARCH_PROFILES[0],
+    [profiles, activeProfileId]
+  );
+
+  const apiClient = useMemo(
+    () => new EstateScopeApiClient(apiMode, sessionToken),
+    [apiMode, sessionToken]
+  );
+
+  const setApiMode = useCallback((mode: ApiMode) => {
+    setApiModeState(mode);
+    saveApiModePreference(mode);
+  }, []);
+
+  const openAuthModal = useCallback((reason?: string) => {
+    setAuthModalReason(reason ?? null);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+    setAuthModalReason(null);
+  }, []);
+
+  const handleAuthenticated = useCallback((token: string, user: UserSession) => {
+    setIapError(null);
+    setSessionToken(token);
+    setCurrentUser(user);
+    setAuthModalOpen(false);
+    setAuthModalReason(null);
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    if (sessionToken) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      }).catch(() => {});
+    }
+    setSessionToken(null);
+    setCurrentUser(null);
+    setOwnerInboxBox(null);
+    setTaxSchemaLive(false);
+    setTaxSchema(MOCK_TAX_PROFILE_SCHEMA);
+  }, [sessionToken]);
+
+  const refreshFeed = useCallback(async () => {
+    setLoadingFeed(true);
+    setFeedNotice(null);
+    try {
+      const feedPromise = apiClient.fetchPropertyFeed(activeProfile);
+      // Strict role boundary: ONLY Owner requests the 30:35:35 tax schema endpoint
+      const taxPromise =
+        role === 'owner'
+          ? apiClient.fetchTaxProfileSchema()
+          : Promise.resolve({ data: MOCK_TAX_PROFILE_SCHEMA, live: false });
+
+      const [feedRes, taxRes] = await Promise.all([feedPromise, taxPromise]);
+      setItems(feedRes.feed.items);
+      setSyncedAt(feedRes.feed.syncedAt);
+      setUsedFallbackMock(feedRes.usedFallbackMock);
+      setFeedNotice(feedRes.errorMessage ?? null);
+      setTaxSchema(taxRes.data);
+      setTaxSchemaLive(taxRes.live);
+    } finally {
+      setLoadingFeed(false);
+    }
+  }, [apiClient, activeProfile, role]);
+
+  // Load Public feed immediately on mount (even as Guest!) and re-fetch on role/apiMode change
+  useEffect(() => {
+    if (!checkingSession) {
+      void refreshFeed();
+    }
+  }, [checkingSession, role, apiMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Re-evaluate qualification tiers immediately when activeProfile changes
+  useEffect(() => {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.isAnomaly) return item;
+        const q = evaluateProfileQualification(item, activeProfile);
+        return {
+          ...item,
+          qualificationTier: q.tier,
+          targetBidPriceMan: q.targetBidPriceMan,
+          targetBidDiscountPct: q.targetBidDiscountPct,
+        };
+      })
+    );
+  }, [activeProfile]);
+
+  const summary = useMemo<PropertyFeedResponse['summary']>(() => {
+    const activeClean = items.filter((i) => !i.isAnomaly && i.isPublished);
+    return {
+      unreviewedCount: activeClean.filter((i) => i.triage.status === 'unreviewed').length,
+      priceDroppedCount: activeClean.filter((i) => i.priceDropCount > 0).length,
+      nearPassCount: activeClean.filter((i) => i.qualificationTier === 'near_pass').length,
+      quarantinedAnomalyCount: items.filter((i) => i.isAnomaly).length,
+    };
+  }, [items]);
+
+  const isFavorite = useCallback(
+    (evaluationId: number) => favorites.includes(evaluationId),
+    [favorites]
+  );
+
+  const toggleFavorite = useCallback(
+    (evaluationId: number) => {
+      if (isGuest) {
+        openAuthModal('お気に入り保存と端末同期には会員ログインが必要です。');
+        return;
+      }
+      setFavorites((prev) => {
+        const next = prev.includes(evaluationId)
+          ? prev.filter((id) => id !== evaluationId)
+          : [evaluationId, ...prev];
+        saveLocalFavorites(next);
+        return next;
+      });
+    },
+    [isGuest, openAuthModal]
+  );
+
+  const upsertProfile = useCallback(
+    (nextProfile: SearchProfile) => {
+      if (isGuest) {
+        openAuthModal('マイ条件プリセットの保存には会員ログインが必要です。');
+        return;
+      }
+      setProfiles((prev) => {
+        const exists = prev.some((p) => p.id === nextProfile.id);
+        const updated = exists
+          ? prev.map((p) => (p.id === nextProfile.id ? nextProfile : p))
+          : [...prev, nextProfile];
+        saveLocalProfiles(updated);
+        return updated;
+      });
+      setActiveProfileId(nextProfile.id);
+    },
+    [isGuest, openAuthModal]
+  );
+
+  const deleteProfile = useCallback(
+    (id: string) => {
+      if (isGuest) return;
+      setProfiles((prev) => {
+        if (prev.length <= 1) return prev;
+        const updated = prev.filter((p) => p.id !== id);
+        saveLocalProfiles(updated);
+        if (activeProfileId === id && updated[0]) {
+          setActiveProfileId(updated[0].id);
+        }
+        return updated;
+      });
+    },
+    [activeProfileId, isGuest]
+  );
+
+  const ensureBrief = useCallback(
+    async (item: ViewerPropertyItem, forceRegenerate = false) => {
+      const brief = await apiClient.getOrGenerateBrief(item, activeProfile, forceRegenerate);
+      setBriefsMap((prev) => ({ ...prev, [item.id]: brief }));
+      setItems((prev) =>
+        prev.map((p) => (p.id === item.id ? { ...p, briefStatus: 'ready' } : p))
+      );
+      return brief;
+    },
+    [apiClient, activeProfile]
+  );
+
+  const dismissUndoToast = useCallback(() => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
+  }, []);
+
+  const triageProperty = useCallback(
+    async (evaluationId: number, payload: TriageUpdateRequest, label?: string) => {
+      if (!isOwner) return;
+      const target = items.find((i) => i.id === evaluationId);
+      if (!target) return;
+
+      const previousTriage = target.triage;
+      const previousBriefStatus = target.briefStatus;
+      const optimisticTriage: ViewerPropertyItem['triage'] = {
+        status: payload.status,
+        passReason: payload.passReason ?? null,
+        targetBidPriceMan: payload.targetBidPriceMan ?? target.targetBidPriceMan,
+        reappearPriceMan: payload.reappearPriceMan ?? null,
+        updatedAt: new Date().toISOString(),
+      };
+
+      setItems((prev) =>
+        prev.map((p) =>
+          p.id === evaluationId
+            ? {
+                ...p,
+                triage: optimisticTriage,
+                briefStatus:
+                  payload.status === 'shortlisted' && payload.triggerAiBrief
+                    ? 'queued'
+                    : p.briefStatus,
+              }
+            : p
+        )
+      );
+
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      setUndoToast({
+        message: label || `${target.propertyName} を更新しました`,
+        evaluationId,
+        previousTriage,
+        previousBriefStatus,
+      });
+      undoTimerRef.current = setTimeout(() => setUndoToast(null), 5000);
+
+      try {
+        await apiClient.updateTriage(evaluationId, payload);
+        if (payload.status === 'shortlisted' && payload.triggerAiBrief) {
+          void ensureBrief({ ...target, triage: optimisticTriage });
+        }
+      } catch {
+        setItems((prev) =>
+          prev.map((p) =>
+            p.id === evaluationId
+              ? { ...p, triage: previousTriage, briefStatus: previousBriefStatus }
+              : p
+          )
+        );
+      }
+    },
+    [apiClient, ensureBrief, isOwner, items]
+  );
+
+  const undoTriage = useCallback(async () => {
+    if (!isOwner || !undoToast) return;
+    const { evaluationId, previousTriage, previousBriefStatus } = undoToast;
+    dismissUndoToast();
+    setItems((prev) =>
+      prev.map((p) =>
+        p.id === evaluationId
+          ? { ...p, triage: previousTriage, briefStatus: previousBriefStatus }
+          : p
+      )
+    );
+    await apiClient.updateTriage(evaluationId, {
+      status: previousTriage.status,
+      passReason: (previousTriage.passReason as TriageUpdateRequest['passReason']) ?? undefined,
+      targetBidPriceMan: previousTriage.targetBidPriceMan,
+      reappearPriceMan: previousTriage.reappearPriceMan,
+    });
+  }, [apiClient, dismissUndoToast, isOwner, undoToast]);
+
+  const addEvaluatedPropertyToShortlist = useCallback(
+    (item: ViewerPropertyItem) => {
+      if (!isOwner) return;
+      const shortlisted: ViewerPropertyItem = {
+        ...item,
+        triage: {
+          status: 'shortlisted',
+          passReason: null,
+          targetBidPriceMan: item.targetBidPriceMan,
+          reappearPriceMan: null,
+          updatedAt: new Date().toISOString(),
+        },
+        briefStatus: 'queued',
+      };
+      setItems((prev) => [shortlisted, ...prev.filter((p) => p.id !== shortlisted.id)]);
+      void apiClient.updateTriage(shortlisted.id, {
+        status: 'shortlisted',
+        targetBidPriceMan: shortlisted.targetBidPriceMan,
+        triggerAiBrief: true,
+      });
+      void ensureBrief(shortlisted);
+    },
+    [apiClient, ensureBrief, isOwner]
+  );
+
+  const addPropertyNote = useCallback(
+    async (evaluationId: number, category: PropertyNote['category'], body: string) => {
+      if (!isOwner || !body.trim()) return;
+      const note = await apiClient.addNote(evaluationId, category, body);
+      setNotesMap((prev) => ({
+        ...prev,
+        [evaluationId]: [note, ...(prev[evaluationId] || [])],
+      }));
+    },
+    [apiClient, isOwner]
+  );
+
+  const value: InvestorContextValue = {
+    initialAuthConfig,
+    sessionToken,
+    currentUser,
+    role,
+    isGuest,
+    isMember,
+    isOwner,
+    checkingSession,
+    iapError,
+    authModalOpen,
+    authModalReason,
+    openAuthModal,
+    closeAuthModal,
+    handleAuthenticated,
+    handleLogout,
+    apiMode,
+    setApiMode,
+    apiClient,
+    profiles,
+    activeProfile,
+    setActiveProfileId,
+    upsertProfile,
+    deleteProfile,
+    activeChannel,
+    setActiveChannel,
+    density,
+    setDensity,
+    ownerInboxBox,
+    setOwnerInboxBox,
+    favorites,
+    isFavorite,
+    toggleFavorite,
+    items,
+    summary,
+    syncedAt,
+    loadingFeed,
+    usedFallbackMock,
+    feedNotice,
+    refreshFeed,
+    triageProperty,
+    undoTriage,
+    undoToast,
+    dismissUndoToast,
+    addEvaluatedPropertyToShortlist,
+    briefsMap,
+    ensureBrief,
+    notesMap,
+    addPropertyNote,
+    taxSchema,
+    taxSchemaLive,
+  };
+
+  return <InvestorContext.Provider value={value}>{children}</InvestorContext.Provider>;
+}

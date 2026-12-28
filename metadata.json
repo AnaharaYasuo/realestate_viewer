@@ -1,0 +1,1 @@
+{"name":"EstateScope — 不動産クローラー閲覧・投資評価コンソール","description":"realestate_crawler の Cloud SQL 物件データと機械学習・DCF投資評価を閲覧・分析する、許可Googleアカウント限定のNext.jsコンソール。","requestFramePermissions":[],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}

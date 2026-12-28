@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  --font-mono: "Noto Sans Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-key-50: #f0f9ff;
+  --color-key-100: #dcf0ff;
+  --color-key-200: #c0e4ff;
+  --color-key-300: #97d3ff;
+  --color-key-400: #57b8ff;
+  --color-key-500: #39abff;
+  --color-key-600: #008bf2;
+  --color-key-700: #0877d7;
+  --color-key-800: #0066be;
+  --color-key-900: #0055ad;
+  --color-key-1000: #00428c;
+  --color-key-1100: #00316a;
+  --color-key-1200: #00234b;
+}
+
+:root {
+  /* EstateScope Local Design System (DADS beta v2.18.5 / WCAG 2.2 AA) */
+  --es-text-primary: #1a1a1a;
+  --es-text-secondary: #4d4d4d;
+  --es-text-muted: #666666;
+  --es-text-inverse: #ffffff;
+  --es-bg-canvas: #f2f2f2;
+  --es-bg-surface: #ffffff;
+  --es-bg-muted: #f2f2f2;
+  --es-bg-subtle: #e6e6e6;
+  --es-bg-dark: #1a1a1a;
+
+  /* Borders meeting WCAG 2.2 AA >= 3.0:1 non-text contrast */
+  --es-border-default: #949494;
+  --es-border-canvas: #7f7f7f;
+  --es-border-strong: #4d4d4d;
+
+  /* Brand Key Color (Public & Member) */
+  --es-brand-primary: #00428c;
+  --es-brand-primary-hover: #00316a;
+  --es-brand-primary-active: #00234b;
+  --es-brand-secondary: #0055ad;
+  --es-brand-surface-subtle: #f0f9ff;
+  --es-brand-surface-muted: #dcf0ff;
+  --es-brand-border: #0066be;
+
+  /* Owner Accent (Owner-exclusive controls) */
+  --es-owner-primary: #5109ad;
+  --es-owner-soft: #f1eafa;
+  --es-owner-border: #6f23d0;
+
+  /* Semantic Colors (DADS Hue Invariants) */
+  --es-semantic-pass-fg: #115a36;
+  --es-semantic-pass-bg: #e6f5ec;
+  --es-semantic-pass-border: #1d8b56;
+
+  --es-semantic-warn-fg: #8b3200;
+  --es-semantic-warn-bg: #fbf5e0;
+  --es-semantic-warn-border: #927200;
+
+  --es-semantic-danger-fg: #a90000;
+  --es-semantic-danger-bg: #fdeeee;
+  --es-semantic-danger-border: #ce0000;
+
+  --es-semantic-info-fg: #1a1a1a;
+  --es-semantic-info-bg: #f2f2f2;
+  --es-semantic-info-border: #767676;
+
+  /* Immutable DADS functional colors */
+  --es-focus-outline: #000000;
+  --es-focus-ring: #ffd43d;
+  --es-link-default: #00118f;
+  --es-link-visited: #5109ad;
+
+  --es-radius-sm: 4px;
+  --es-radius-md: 8px;
+  --es-radius-lg: 12px;
+  --es-radius-pill: 9999px;
+  --es-target-size-min: 44px;
+}
+
+html,
+body {
+  background-color: var(--es-bg-canvas);
+  color: var(--es-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Immutable DADS dual-layer focus indicator (Black #000000 + Yellow-300 #ffd43d) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
+.es-focus-ring:focus-visible {
+  outline: 3px solid var(--es-focus-outline);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--es-focus-ring);
+}
+
+/* Accessible link with mandatory underline */
+.es-link {
+  color: var(--es-link-default);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.es-link:visited {
+  color: var(--es-link-visited);
+}
+
+/* Interactive target size >= 44x44 CSS px */
+.es-target {
+  min-width: var(--es-target-size-min);
+  min-height: var(--es-target-size-min);
+}
+
+/* Card surface: never rely on shadow alone; enforce >= 3:1 border */
+.es-card {
+  background-color: var(--es-bg-surface);
+  border: 1px solid var(--es-border-canvas);
+  border-radius: var(--es-radius-md);
+}
+
+/* Mandatory tabular numeric alignment */
+.es-numeric,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* DADS-endorsed Dense table variant (14px / 130%) */
+.es-table-dense {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.es-table-dense th,
+.es-table-dense td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--es-border-default);
+}
+
+/* DADS forced-colors (Windows High Contrast) preservation */
+@media (forced-colors: active) {
+  .es-card,
+  .es-target,
+  .es-badge {
+    border: 1px solid CanvasText;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  .es-focus-ring:focus-visible {
+    outline: 3px solid Highlight;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

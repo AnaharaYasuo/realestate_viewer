@@ -1,26 +1,10 @@
-# Dependencies
 node_modules/
-.pnpm-store/
-
-# Build outputs
-.next/
-out/
-dist/
 build/
+dist/
 coverage/
-.turbo/
-
-# Python / CI temp
-__pycache__/
-*.pyc
-.pytest_cache/
-
-# Env & local secrets
-.env
-.env.local
-.env.*.local
-
-# OS / IDE / worktrees
 .DS_Store
-.worktrees/
 *.log
+.env*
+!.env.example
+.figma-sync/
+
