@@ -99,6 +99,9 @@ export interface ViewerPropertyItem {
   units: number | null;
   landAreaM2: number | null;
   buildingAreaM2: number | null;
+  buildingCoveragePct?: number | null;
+  floorAreaRatioPct?: number | null;
+  zoning?: string | null;
   grossYieldPct: number | null;
   annualRentMan: number | null;
   currentStatus: string | null;

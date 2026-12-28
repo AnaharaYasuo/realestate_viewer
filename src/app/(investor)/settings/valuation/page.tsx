@@ -1,10 +1,21 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Calculator, Cpu, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Calculator, Cpu, Database, RefreshCw, ShieldCheck } from 'lucide-react';
+import ConceptHint from '@/components/investor/ConceptHint';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
-import { withBlockingLoad } from '@/lib/api/loadingTracker';
+
+interface ReferenceMasterItem {
+  key: string;
+  label: string;
+  category: string;
+  table: string;
+  record_count: number | null;
+  last_synced_at: string | null;
+  schedule: string;
+  usage: string;
+}
 
 interface ValuationModelConfig {
   dcf: {
@@ -25,7 +36,121 @@ interface ValuationModelConfig {
     portal_count: number;
     ensemble_weights: Record<string, Record<string, number>>;
   };
+  reference_masters?: ReferenceMasterItem[];
 }
+
+const DEFAULT_REFERENCE_MASTERS: ReferenceMasterItem[] = [
+  {
+    key: 'rent_market_potential',
+    label: '周辺賃料相場マスタ',
+    category: '賃料・収益',
+    table: 'rent_market_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '自社DB集計: 日次 / 外部メッシュ: 週次',
+    usage: '市区町村・構造・広さ別の想定賃料単価を参照し、DCF理論価格の年間収入と期待利回りを算出します。',
+  },
+  {
+    key: 'cap_rate_benchmark_potential',
+    label: '期待利回りベンチマーク',
+    category: '賃料・収益',
+    table: 'cap_rate_benchmark_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '日次同期',
+    usage: 'エリア別の基準キャップレート（還元利回り）を供給し、DCFの割引率・出口還元率の基準にします。',
+  },
+  {
+    key: 'land_price_potential',
+    label: '市区町村 地価公示・基準地価',
+    category: '地価・積算',
+    table: 'land_price_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（公表期 14日TTL）',
+    usage: '国交省 L01/L02 の市区町村平均地価・前年比上昇率を参照し、積算価格やエリア成長性を評価します。',
+  },
+  {
+    key: 'land_price_point_potential',
+    label: '全国標準地 地価ポイント（座標）',
+    category: '地価・積算',
+    table: 'land_price_point_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（約4.7万標準地）',
+    usage: '物件座標から最寄りの標準地を検索し、町丁目レベルのミクロ地価単価を精密に算出します。',
+  },
+  {
+    key: 'hazard_map_potential',
+    label: '洪水・土砂災害ハザードマップ',
+    category: 'ハザード・規制',
+    table: 'hazard_map_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（TTL 30日）',
+    usage: '国土数値情報 A31/A33 の浸水深・土砂警戒レベルを参照し、担保価値の割引やリスク警告へ反映します。',
+  },
+  {
+    key: 'urban_planning_zone_potential',
+    label: '用途地域・建ぺい/容積率規制',
+    category: 'ハザード・規制',
+    table: 'urban_planning_zone_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（TTL 30日）',
+    usage: '用途地域ごとの上限建ぺい率・容積率を参照し、建て替えボリュームや容積余力を査定します。',
+  },
+  {
+    key: 'station_potential',
+    label: '駅別 1日乗降客数（S12）',
+    category: '立地・人口',
+    table: 'station_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（TTL 30日）',
+    usage: '最寄り駅の乗降客数から賃貸需要の強さ・出口の流動性を数値化します。',
+  },
+  {
+    key: 'municipal_potential',
+    label: '自治体 人口・世帯・所得（e-Stat）',
+    category: '立地・人口',
+    table: 'municipal_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '月次（TTL 30日）',
+    usage: '人口増減率・平均課税所得・人口密度を参照し、長期的な賃貸需要を予測します。',
+  },
+  {
+    key: 'future_population_potential',
+    label: '将来推計人口（社人研 2035年）',
+    category: '立地・人口',
+    table: 'future_population_potential',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '四半期（TTL 90日）',
+    usage: '10年後の人口維持率を織り込み、出口売却時の空室・価格下落リスクを評価します。',
+  },
+  {
+    key: 'macro_economic_index',
+    label: 'マクロ経済・金利指標',
+    category: 'マクロ・建物',
+    table: 'macro_economic_index',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '日次チェック・月次更新',
+    usage: 'REPI不動産価格指数・10年国債利回り・建設物価指数を参照し、相場局面の変化を反映します。',
+  },
+  {
+    key: 'building_master',
+    label: 'マンション建物マスタ',
+    category: 'マクロ・建物',
+    table: 'building_master',
+    record_count: null,
+    last_synced_at: null,
+    schedule: '日次更新',
+    usage: '同一マンションの過去売出・階数・総戸数情報を集約し、区分マンションの査定精度を高めます。',
+  },
+];
 
 const DEFAULT_VALUATION_MODEL_CONFIG: ValuationModelConfig = {
   dcf: {
@@ -60,6 +185,7 @@ const DEFAULT_VALUATION_MODEL_CONFIG: ValuationModelConfig = {
       tochi: { lgb: 0.3, xgb: 0.25, cat: 0.25, rf: 0.2 },
     },
   },
+  reference_masters: DEFAULT_REFERENCE_MASTERS,
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -77,6 +203,19 @@ const STRUCT_LABELS: Record<string, string> = {
   W: 'W（木造）',
 };
 
+function formatSyncDate(iso: string | null): string {
+  if (!iso) return '同期状況未取得';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('ja-JP', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function ValuationModelSettingsPage() {
   const { isOwner } = useInvestorApp();
   const [config, setConfig] = useState<ValuationModelConfig>(DEFAULT_VALUATION_MODEL_CONFIG);
@@ -86,20 +225,25 @@ export default function ValuationModelSettingsPage() {
   const loadConfig = async () => {
     setLoading(true);
     try {
-      await withBlockingLoad('査定・DCF・MLモデル設定を読み込み中...', async () => {
-        const res = await fetch('/api/backend/viewer/valuation-model-config', {
-          cache: 'no-store',
-        });
-        if (res.ok) {
-          const data = (await res.json()) as Partial<ValuationModelConfig>;
-          if (data.dcf && data.ml) {
-            setConfig(data as ValuationModelConfig);
-            setSource('live');
-            return;
-          }
-        }
-        setSource('default');
+      const res = await fetch('/api/backend/viewer/valuation-model-config', {
+        cache: 'no-store',
       });
+      if (res.ok) {
+        const data = (await res.json()) as Partial<ValuationModelConfig>;
+        if (data.dcf && data.ml) {
+          setConfig({
+            dcf: data.dcf,
+            ml: data.ml,
+            reference_masters:
+              data.reference_masters && data.reference_masters.length > 0
+                ? data.reference_masters
+                : DEFAULT_REFERENCE_MASTERS,
+          });
+          setSource('live');
+          return;
+        }
+      }
+      setSource('default');
     } catch {
       setSource('default');
     } finally {
@@ -116,6 +260,8 @@ export default function ValuationModelSettingsPage() {
   if (!isOwner) {
     return <OwnerOnlyGuard featureName="査定・DCF・ML 計算モデル設定" />;
   }
+
+  const masters = config.reference_masters ?? DEFAULT_REFERENCE_MASTERS;
 
   return (
     <div className="space-y-4">
@@ -139,13 +285,13 @@ export default function ValuationModelSettingsPage() {
             </span>
           </div>
           <p className="text-[13px] text-[#4d4d4d] mt-1">
-            10年保有DCF理論価格・積算評価・4モデルアンサンブルML査定（P10下限予測）の計算前提と採用パラメータを確認できます。
+            各専門項目の「? 解説」をクリックすると概念と査定への影響を確認できます。下部では保有している参照マスタ（周辺賃料・地価・ハザード等）の件数も確認できます。
           </p>
         </div>
 
         <button
           type="button"
-          onClick={loadConfig}
+          onClick={() => void loadConfig()}
           disabled={loading}
           className="min-h-[44px] px-4 rounded-lg bg-white hover:bg-[#f2f2f2] border border-[#4d4d4d] text-[13px] font-bold text-[#1a1a1a] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
         >
@@ -157,34 +303,76 @@ export default function ValuationModelSettingsPage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* Section 1: DCF Valuation Assumptions */}
         <section className="es-card p-4 lg:p-5 space-y-4 border-[#0066be]">
-          <div className="flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-[#00428c]" aria-hidden="true" />
-            <h2 className="text-[16px] font-bold text-[#1a1a1a]">
-              1. 10年保有 DCF 理論価格モデル前提
-            </h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Calculator className="w-5 h-5 text-[#00428c]" aria-hidden="true" />
+              <h2 className="text-[16px] font-bold text-[#1a1a1a]">
+                1. 10年保有 DCF 理論価格モデル前提
+              </h2>
+            </div>
+            <ConceptHint
+              term="DCF（ディスカウント・キャッシュフロー）法"
+              summary="将来10年間に得られる純賃料収入（NOI）と10年後の売却予想額を、リスクに応じた割引率で現在価値に割り戻して「本来いくらなら買う価値があるか（理論価格）」を算出する評価手法です。"
+              impact="売出価格に左右されず、収益力ベースで割安・割高を客観判定できます。"
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <div className="text-[11px] font-bold text-[#4d4d4d]">保有期間</div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-[#4d4d4d]">保有期間</span>
+                <ConceptHint
+                  compact
+                  term="保有期間"
+                  summary="購入してから賃貸運用を続け、出口（売却）を想定する年数です。10年間の賃料下落や空室を織り込んだうえで10年目の売却価格を見積もります。"
+                  impact="期間中の収益と出口価値のバランスを決める基本前提です。"
+                />
+              </div>
               <div className="text-[20px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
                 {config.dcf.holding_years}年
               </div>
             </div>
+
             <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <div className="text-[11px] font-bold text-[#4d4d4d]">非流動性スプレッド</div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-[#4d4d4d]">非流動性スプレッド</span>
+                <ConceptHint
+                  compact
+                  term="非流動性スプレッド"
+                  summary="不動産は株のように数秒で現金化できず売却に数ヶ月かかるため、その「売りにくさのリスク」を割引率に上乗せする安全マージンです。"
+                  impact="値が大きいほど割引率が上がり、DCF理論価格は保守的（低め）になります。"
+                />
+              </div>
               <div className="text-[20px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
                 +{config.dcf.discount_illiquidity_spread_pct.toFixed(2)}%
               </div>
             </div>
+
             <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <div className="text-[11px] font-bold text-[#4d4d4d]">売却諸費用率</div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-[#4d4d4d]">売却諸費用率</span>
+                <ConceptHint
+                  compact
+                  term="売却諸費用率"
+                  summary="10年後の出口売却時に発生する仲介手数料（売買価格×3%＋6万円）や印紙税などのコストを、売却想定額から差し引く割合です。"
+                  impact="手取り売却額を現実的に見積もり、理論価格の過大評価を防ぎます。"
+                />
+              </div>
               <div className="text-[20px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
                 {(config.dcf.selling_cost_ratio * 100).toFixed(1)}%
               </div>
             </div>
+
             <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <div className="text-[11px] font-bold text-[#4d4d4d]">開発レンタブル比</div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-[#4d4d4d]">開発レンタブル比</span>
+                <ConceptHint
+                  compact
+                  term="開発レンタブル比"
+                  summary="建物の延床面積のうち、共用廊下・階段・エントランスなどを除いて「実際に賃料を生む専有面積」が占める割合です。"
+                  impact="土地から新築アパートを建てた場合の想定収益（最有効使用価値）を算出するときに掛けます。"
+                />
+              </div>
               <div className="text-[20px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
                 {Math.round(config.dcf.rentable_ratio_dev * 100)}%
               </div>
@@ -193,15 +381,23 @@ export default function ValuationModelSettingsPage() {
 
           {/* Structure Parameters Table */}
           <div className="space-y-2">
-            <h3 className="text-[13px] font-bold text-[#1a1a1a]">構造別補正係数・キャップレート</h3>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-[13px] font-bold text-[#1a1a1a]">構造別補正係数・キャップレート</h3>
+              <ConceptHint
+                compact
+                term="構造別補正（賃料・Capスプレッド・年劣化）"
+                summary="同じ立地・広さでも SRC/RC は木造より防音性・耐久性が高いため、①賃料倍率（賃料補正）、②期待利回りの上乗せ幅（Capスプレッド）、③築年数による賃料下落率と底値（年劣化/下限）を構造ごとに変えています。"
+                impact="木造は Cap スプレッド +0.70%・年劣化 1.10% と厳しめに評価され、構造リスクを価格へ反映します。"
+              />
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-[12px] border-collapse es-numeric">
                 <thead>
                   <tr className="border-b-2 border-[#7f7f7f] text-left text-[#4d4d4d]">
-                    <th className="py-2 pr-2">構造</th>
-                    <th className="py-2 px-2">賃料補正</th>
-                    <th className="py-2 px-2">Cap スプレッド</th>
-                    <th className="py-2 pl-2">年劣化 / 下限</th>
+                    <th scope="col" className="py-2 pr-2">構造</th>
+                    <th scope="col" className="py-2 px-2">賃料補正</th>
+                    <th scope="col" className="py-2 px-2">Cap スプレッド</th>
+                    <th scope="col" className="py-2 pl-2">年劣化 / 下限</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -218,7 +414,9 @@ export default function ValuationModelSettingsPage() {
                           {spread >= 0 ? `+${spread.toFixed(2)}%` : `${spread.toFixed(2)}%`}
                         </td>
                         <td className="py-2 pl-2 text-[#4d4d4d]">
-                          {decay ? `${(decay[0] * 100).toFixed(2)}%/年 (下限 ${Math.round(decay[1] * 100)}%)` : '-'}
+                          {decay
+                            ? `${(decay[0] * 100).toFixed(2)}%/年 (下限 ${Math.round(decay[1] * 100)}%)`
+                            : '-'}
                         </td>
                       </tr>
                     );
@@ -229,9 +427,17 @@ export default function ValuationModelSettingsPage() {
           </div>
 
           <div className="rounded-lg bg-[#f0f9ff] border border-[#0066be] p-3.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#00428c]">
-              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>DCF 計算ポリシー</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#00428c]">
+                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>DCF 計算ポリシー</span>
+              </div>
+              <ConceptHint
+                compact
+                term="ターゲットリーク完全遮断"
+                summary="査定の答えである「売出価格」や売出価格から計算された「掲載表面利回り」を、理論価格の入力に一切混ぜない原則です。"
+                impact="売主の強気な値付けに引きずられず、純粋な周辺相場と収益力だけで割安度を判定できます。"
+              />
             </div>
             <ul className="list-disc pl-4 space-y-1 text-[12px] text-[#1a1a1a]">
               {config.dcf.policy.map((line) => (
@@ -243,36 +449,76 @@ export default function ValuationModelSettingsPage() {
 
         {/* Section 2: ML Ensemble & P10 Decision Model */}
         <section className="es-card p-4 lg:p-5 space-y-4 border-[#6f23d0]">
-          <div className="flex items-center gap-2">
-            <Cpu className="w-5 h-5 text-[#5109ad]" aria-hidden="true" />
-            <h2 className="text-[16px] font-bold text-[#1a1a1a]">
-              2. 機械学習（ML）アンサンブル構成 ＆ P10判定
-            </h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-[#5109ad]" aria-hidden="true" />
+              <h2 className="text-[16px] font-bold text-[#1a1a1a]">
+                2. 機械学習（ML）アンサンブル構成 ＆ P10判定
+              </h2>
+            </div>
           </div>
 
           <dl className="grid grid-cols-1 gap-2 text-[12px]">
-            <div className="p-3 rounded-lg bg-[#f1eafa] border border-[#6f23d0]">
-              <dt className="font-bold text-[#5109ad]">お宝判定の基準分位点</dt>
-              <dd className="text-[13px] font-bold text-[#1a1a1a] mt-0.5">
+            <div className="p-3 rounded-lg bg-[#f1eafa] border border-[#6f23d0] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-bold text-[#5109ad]">お宝判定の基準分位点</dt>
+                <ConceptHint
+                  compact
+                  tone="owner"
+                  term="P10（下限予測値）"
+                  summary="AIが予測する適正価格のばらつき（分布）のうち、下位10%にあたる「かなり保守的な下限ライン」を基準にする考え方です。"
+                  impact="平均値ではなく下限見積もり（P10）よりさらに安い物件だけをお宝扱いするため、高値掴みリスクを大幅に減らせます。"
+                />
+              </div>
+              <dd className="text-[13px] font-bold text-[#1a1a1a]">
                 {config.ml.decision_quantile}
               </dd>
             </div>
-            <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <dt className="font-bold text-[#4d4d4d]">交差検証・リーク防止</dt>
-              <dd className="text-[13px] font-bold text-[#1a1a1a] mt-0.5">
+
+            <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-bold text-[#4d4d4d]">交差検証・リーク防止</dt>
+                <ConceptHint
+                  compact
+                  tone="owner"
+                  term="GroupKFold（リーク防止）"
+                  summary="同じマンションの別部屋や同じ町丁目の物件が「学習データ」と「テストデータ」に分かれてしまうカンニング現象を防ぐ検証手法です。"
+                  impact="見知らぬエリア・初見の物件でも通用する、実戦ベースの予測精度を担保します。"
+                />
+              </div>
+              <dd className="text-[13px] font-bold text-[#1a1a1a]">
                 {config.ml.cv_strategy}
               </dd>
             </div>
-            <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494]">
-              <dt className="font-bold text-[#4d4d4d]">学習パイプライン / 対象ソース</dt>
-              <dd className="text-[13px] font-bold text-[#1a1a1a] mt-0.5 es-numeric">
+
+            <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-bold text-[#4d4d4d]">学習パイプライン / 対象ソース</dt>
+                <ConceptHint
+                  compact
+                  tone="owner"
+                  term="2段階スタッキング"
+                  summary="1段階目で立地・面積・築年数などの数値スペックから基礎査定額を出し、2段階目で画像スコアや周辺相場とのズレを補正する二段構えの予測構造です。"
+                  impact="数値だけでは見抜けない内装・外観の劣化や間取りの良し悪しを最終価格へ反映できます。"
+                />
+              </div>
+              <dd className="text-[13px] font-bold text-[#1a1a1a] es-numeric">
                 2段階スタッキング（{config.ml.stages.join(' → ')}） / 全{config.ml.portal_count}社ポータル
               </dd>
             </div>
           </dl>
 
           <div className="space-y-2.5">
-            <h3 className="text-[13px] font-bold text-[#1a1a1a]">種別ごとの 4モデル アンサンブル重み</h3>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-[13px] font-bold text-[#1a1a1a]">種別ごとの 4モデル アンサンブル重み</h3>
+              <ConceptHint
+                compact
+                tone="owner"
+                term="4モデル アンサンブル重み"
+                summary="特徴の異なる4つのAIアルゴリズム（LightGBM・XGBoost・CatBoost・RandomForest）の予測値を加重平均する比率です。"
+                impact="単一モデルのクセや外れ値によるブレを打ち消し、物件種別ごとに最も精度が高い組み合わせを採用しています。"
+              />
+            </div>
             <div className="space-y-2.5">
               {Object.entries(config.ml.ensemble_weights).map(([cat, weights]) => {
                 const lgb = Math.round((weights.lgb ?? 0) * 100);
@@ -305,6 +551,64 @@ export default function ValuationModelSettingsPage() {
           </div>
         </section>
       </div>
+
+      {/* Section 3: Held External Reference Masters (Rent, Land Price, Hazard, etc.) */}
+      <section className="es-card p-4 lg:p-5 space-y-4 border-[#4d4d4d]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Database className="w-5 h-5 text-[#00428c]" aria-hidden="true" />
+            <div>
+              <h2 className="text-[16px] font-bold text-[#1a1a1a]">
+                3. 保有参照マスタ・外部基礎データ（周辺賃料・地価・ハザード等）
+              </h2>
+              <p className="text-[12px] text-[#4d4d4d]">
+                DCF 理論価格や ML 査定の裏付けとして Cloud SQL に保持・定期同期している公的データおよび市場マスタの一覧です。
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded bg-[#f0f9ff] border border-[#0066be] text-[#00428c] text-[11px] font-bold es-numeric">
+            全 {masters.length} マスタ
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {masters.map((m) => (
+            <article
+              key={m.key}
+              className="rounded-lg bg-[#f9fafb] border border-[#949494] p-3.5 space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="inline-block px-2 py-0.5 rounded bg-white border border-[#7f7f7f] text-[10px] font-bold text-[#4d4d4d] mb-1">
+                    {m.category}
+                  </span>
+                  <h3 className="text-[13px] font-bold text-[#1a1a1a] leading-snug">{m.label}</h3>
+                </div>
+                <ConceptHint compact term={m.label} summary={m.usage} />
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-[#d4d4d4]">
+                <div>
+                  <div className="text-[10px] text-[#666666] font-bold">保有レコード数</div>
+                  <div className="text-[18px] font-bold text-[#1a1a1a] es-numeric">
+                    {m.record_count !== null ? `${m.record_count.toLocaleString('ja-JP')} 件` : 'API接続時表示'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] text-[#666666] font-bold">更新周期 / 最終同期</div>
+                  <div className="text-[11px] font-bold text-[#4d4d4d]">{m.schedule}</div>
+                  {m.last_synced_at && (
+                    <div className="text-[10px] text-[#666666] es-numeric">
+                      {formatSyncDate(m.last_synced_at)}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="text-[10px] font-mono text-[#666666] truncate">table: {m.table}</div>
+            </article>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

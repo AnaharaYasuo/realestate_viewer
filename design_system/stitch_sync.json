@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T15:46:00Z",
-  "last_change_summary": "Issue #48: Added 500ms visual show delay and 350ms minimum visible duration (with 0ms transparent interaction lock) to GlobalLoadingOverlay (screens 15/15m).",
+  "last_synced_at": "2026-12-28T15:55:00Z",
+  "last_change_summary": "Issue #44: Added clickable ConceptHint explainers, Section 3 reference masters (/settings/valuation), /triage detail pane improvements (vertical Strengths/DD, sentiment badges, DCF breakdown, coverage/FAR & rentable volume), and concise ExternalAiConsultPanel prompt + URL-first + PNG capture copy.",
   "screens": [
     {
       "id": "node_5964822641581719026",
