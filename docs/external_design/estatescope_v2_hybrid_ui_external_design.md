@@ -209,3 +209,19 @@
 - **参照マスタ実テーブル名整合 (`src/app/(investor)/settings/valuation/page.tsx`)**:
   - フォールバック定義 `DEFAULT_REFERENCE_MASTERS` の将来推計人口マスタのテーブル名をバックエンド実テーブル `municipal_future_potential` に統一する。
 
+---
+
+## 13. DCF理論価格・10年後出口PV 完全計算内訳表示 ＆ 構造別解体単価可視化 (Issue #55)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 更新ノード）**:
+  - `EstateScope — Daily Feed (Owner)` (`node_11069223841492453516`) — `/triage` 詳細ペインに DCF 完全計算内訳アコーディオンを配置
+  - `14_Desktop_査定・DCF・ML計算モデル設定 (/settings/valuation)` (`node_5956202451227966212`) — 構造別解体単価（万円/㎡・下限80万円）と物理残存フロア掛け目（85%）を追加
+- **BFF ホワイトリスト接続 (`src/app/api/backend/[...path]/route.ts`)**:
+  - `ALLOWED_ROUTES` に `GET viewer/properties/[0-9]{1,20}/dcf-breakdown`（`minRole: 'guest'`, `timeoutMs: 15_000`）を登録し、物件ごとのバックエンド実計算内訳（`DCFBreakdown`）をオンデマンド取得可能にする。
+- **完全計算内訳コンポーネント (`src/components/investor/DcfBreakdownCard.tsx`, `src/lib/domain/dcfFallback.ts`)**:
+  - `/triage` 詳細ペインの DCF 内訳アコーディオン展開時にバックエンドの実計算内訳を取得・キャッシュし、①10年純収益PV・10年後出口PV・初期改修/開発費控除の積み上げ構成、②10年後出口PVの採用根拠（収益復帰価格 vs 土地・建物残存フロア＆構造別解体費、割引係数）、③採用前提パラメータ（割引率・出口Cap・空室率・賃料下落率・OPEX/CapEx率）、④1〜10年次キャッシュフロー推移テーブルを表示する。
+  - オフライン／モック時のフォールバック計算では、従来の売出表面利回り（`grossYieldPct`）混入や `dcfMan × netYield` 残差の歪みを廃し、`annualRentMan` 等を用いた整合的10年DCF近似＋「簡易試算」バッジを表示する。
+- **モデル前提画面拡張 (`src/app/(investor)/settings/valuation/page.tsx`)**:
+  - 構造別補正テーブルに「解体単価（万円/㎡）」列（SRC: 3.5 / RC: 3.0 / S: 2.2 / LS: 1.8 / W: 1.5、下限80万円）を追加する。
+
+

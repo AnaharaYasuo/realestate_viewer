@@ -132,6 +132,7 @@ export interface ViewerPropertyItem {
     dscr: number | null;
     investmentRating: 'S' | 'AAA' | 'AA' | 'A' | 'B' | 'C' | null;
   };
+  dcfBreakdown?: DcfBreakdown | null;
   riskFlags: {
     isUnbuildable: boolean;
     isUrbanizationControlArea: boolean;
@@ -459,4 +460,73 @@ export interface RecommendationFilterConflict {
   actual_version: number;
   message: string;
 }
+
+export interface DcfYearlyCashFlow {
+  year: number;
+  gross_rent_man: number;
+  vacancy_rate_pct: number;
+  effective_rent_man: number;
+  opex_man: number;
+  capex_man: number;
+  land_rent_man: number;
+  ncf_man: number;
+  discount_factor: number;
+  pv_ncf_man: number;
+}
+
+export interface DcfTerminalValueBreakdown {
+  adopted_basis: 'income' | 'physical_floor';
+  adopted_tv_man: number;
+  discount_factor_y10: number;
+  pv_terminal_man: number;
+  year11_gross_rent_man: number;
+  year11_vacancy_rate_pct: number;
+  year11_ncf_man: number;
+  exit_cap_rate_pct: number;
+  exit_spread_pct: number;
+  selling_cost_ratio_pct: number;
+  income_tv_before_cost_man: number;
+  income_tv_net_man: number;
+  land_residual_man: number;
+  bldg_residual_y10_man: number;
+  demolition_cost_man: number;
+  physical_floor_tv_net_man: number;
+  physical_floor_haircut_ratio: number;
+  physical_floor_haircut_tv_man: number;
+}
+
+export interface DcfBreakdown {
+  dcf_theoretical_price_man: number;
+  pv_ncf_total_man: number;
+  pv_terminal_man: number;
+  initial_capex_man: number;
+  land_floor_fallback_applied: boolean;
+  unbuildable_tochi_cap_applied: boolean;
+  holding_years: number;
+  expected_gross_yield_pct: number;
+  expected_net_yield_pct: number;
+  discount_rate_pct: number;
+  discount_illiquidity_spread_pct: number;
+  rent_decay_rate_pct: number;
+  initial_vacancy_rate_pct: number;
+  opex_ratio_pct: number;
+  capex_ratio_pct: number;
+  estimated_annual_rent_yen: number;
+  estimated_annual_rent_man: number;
+  annual_land_rent_man: number;
+  terminal_value: DcfTerminalValueBreakdown;
+  yearly_cash_flows: DcfYearlyCashFlow[];
+  property_assumptions: Record<string, string | number | null | undefined>;
+}
+
+export interface DcfBreakdownResponse {
+  success: boolean;
+  evaluation_id: number;
+  company: string;
+  property_type: string;
+  property_name: string;
+  stored_dcf_theoretical_price_man: number | null;
+  breakdown: DcfBreakdown;
+}
+
 
