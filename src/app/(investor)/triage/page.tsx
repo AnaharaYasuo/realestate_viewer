@@ -12,8 +12,6 @@ import {
   Clock,
   ExternalLink,
   Layers,
-  LayoutList,
-  Rows3,
   Sparkles,
   Star,
   TrendingDown,
@@ -203,8 +201,6 @@ function HybridDailyFeedContent() {
     profiles,
     activeChannel,
     setActiveChannel,
-    density,
-    setDensity,
     ownerInboxBox,
     setOwnerInboxBox,
     favorites,
@@ -561,7 +557,7 @@ function HybridDailyFeedContent() {
                       ? 'bg-[#f1eafa]/40 border-2 border-[#5109ad]'
                       : 'bg-[#f0f9ff] border-2 border-[#00428c]'
                     : 'bg-white border-[#7f7f7f] hover:bg-[#f0f9ff]/40'
-                } ${density === 'row' ? 'p-2.5' : 'p-3.5'}`}
+                } p-3.5`}
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 flex-1 space-y-1.5">
@@ -667,7 +663,7 @@ function HybridDailyFeedContent() {
                           {item.walkMin !== null ? ` 徒歩${item.walkMin}分` : ''}
                         </span>
                       )}
-                      {density === 'card' && item.buildingAreaM2 && (
+                      {item.buildingAreaM2 && (
                         <span className="text-[13px]">建物 {item.buildingAreaM2}㎡</span>
                       )}
                     </div>
@@ -1445,34 +1441,6 @@ function HybridDailyFeedContent() {
                 <option value="yield_desc">表面利回り順</option>
                 <option value="newest">掲載新着順</option>
               </select>
-            </div>
-
-            {/* Density Toggle (daily.dev style: Card vs Dense Row) */}
-            <div className="inline-flex items-center rounded-lg border border-[#4d4d4d] overflow-hidden shrink-0">
-              <button
-                type="button"
-                onClick={() => setDensity('card')}
-                className={`min-h-[44px] px-3 text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                  density === 'card'
-                    ? 'bg-[#00428c] text-white'
-                    : 'bg-white text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                }`}
-              >
-                <LayoutList className="w-4 h-4" />
-                <span>カード</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDensity('row')}
-                className={`min-h-[44px] px-3 text-[13px] font-bold inline-flex items-center gap-1 border-l border-[#4d4d4d] cursor-pointer ${
-                  density === 'row'
-                    ? 'bg-[#00428c] text-white'
-                    : 'bg-white text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                }`}
-              >
-                <Rows3 className="w-4 h-4" />
-                <span>高密度行</span>
-              </button>
             </div>
           </div>
 

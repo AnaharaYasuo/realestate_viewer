@@ -6,9 +6,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
   Bookmark,
+  Calculator,
   Filter,
   Flame,
   Inbox,
+  Landmark,
   LayoutGrid,
   ListFilter,
   LogIn,
@@ -47,7 +49,9 @@ const OWNER_TRIAGE_BOXES: Array<{ id: TriageStatus; label: string }> = [
 function getMobileTopBarTitle(pathname: string, isOwner: boolean): string {
   if (pathname.startsWith('/settings/admin')) return 'システム・管理者';
   if (pathname.startsWith('/settings/filters')) return 'ピックアップ一次フィルタ設定';
-  if (pathname.startsWith('/settings')) return isOwner ? '条件・融資・管理設定' : 'マイ条件プリセット';
+  if (pathname.startsWith('/settings/financing')) return '融資前提＆30:35:35税務';
+  if (pathname.startsWith('/settings/valuation')) return '査定・DCF・MLモデル';
+  if (pathname.startsWith('/settings')) return 'マイ条件プリセット';
   if (pathname.startsWith('/second-opinion')) return '即席セカンドオピニオン';
   if (pathname.startsWith('/decisions')) return '比較・決裁ボード';
   if (pathname.startsWith('/market')) return '相場観・市場答え合わせ';
@@ -337,7 +341,7 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        {/* Footer: Settings + Separated Admin (Owner only) + Account Control */}
+        {/* Footer: Settings + Separated Owner Settings + Account Control */}
         <div className="space-y-2 pt-3 mt-4 border-t border-[#7f7f7f]">
           {!isGuest && (
             <Link
@@ -349,15 +353,24 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
               }`}
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {isOwner ? '条件・融資・税務設定' : 'マイ条件プリセット設定'}
-              </span>
+              <span className="truncate">マイ条件プリセット</span>
             </Link>
           )}
 
-          {/* Owner-only separated Pickup Filters + System Admin */}
+          {/* Owner-only separated settings routes */}
           {isOwner && (
             <div className="space-y-1 pt-2 border-t border-[#949494]">
+              <Link
+                href="/settings/financing"
+                className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center gap-2 ${
+                  pathname.startsWith('/settings/financing')
+                    ? 'bg-[#5109ad] text-white font-bold'
+                    : 'text-[#4d4d4d] font-bold hover:bg-[#f2f2f2]'
+                }`}
+              >
+                <Landmark className="w-4 h-4 shrink-0" />
+                <span className="truncate">融資前提＆30:35:35税務</span>
+              </Link>
               <Link
                 href="/settings/filters"
                 className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center gap-2 ${
@@ -368,6 +381,17 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0" />
                 <span className="truncate">ピックアップ一次フィルタ</span>
+              </Link>
+              <Link
+                href="/settings/valuation"
+                className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center gap-2 ${
+                  pathname.startsWith('/settings/valuation')
+                    ? 'bg-[#5109ad] text-white font-bold'
+                    : 'text-[#4d4d4d] font-bold hover:bg-[#f2f2f2]'
+                }`}
+              >
+                <Calculator className="w-4 h-4 shrink-0" />
+                <span className="truncate">査定・DCF・MLモデル</span>
               </Link>
               <Link
                 href="/settings/admin"

@@ -786,9 +786,154 @@ export default function PickupFiltersPage() {
                 </span>
               </div>
 
-              {/* 7 Numeric Threshold Inputs */}
+              {/* Dual-Range Slider for Discount Rate (min_discount_pct ~ max_realistic_discount_pct) */}
+              {(() => {
+                const minPct = draft.common.min_discount_pct;
+                const maxPct = draft.common.max_realistic_discount_pct;
+                const defMin = serverData.defaults.common.min_discount_pct;
+                const defMax = serverData.defaults.common.max_realistic_discount_pct;
+                const isRangeDiff = minPct !== defMin || maxPct !== defMax;
+                const clampedMin = Math.max(0, Math.min(95, Number.isFinite(minPct) ? minPct : 0));
+                const clampedMax = Math.max(
+                  clampedMin + 1,
+                  Math.min(99.9, Number.isFinite(maxPct) ? maxPct : 85)
+                );
+                return (
+                  <div
+                    className={`rounded-lg border p-3.5 space-y-3 ${
+                      isRangeDiff
+                        ? 'bg-[#FEF3C7]/40 border-[#92400E]'
+                        : 'bg-[#f0f9ff]/60 border-[#0066be]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[12px] font-bold text-[#1a1a1a]">
+                          割安率の許容レンジ（下限 〜 上限・安全弁）
+                        </div>
+                        <p className="text-[11px] text-[#4d4d4d]">
+                          下限未満は除外、上限超はデータ異常の安全弁として自動隔離します。
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-[#00428c] text-white text-[12px] font-bold font-mono tabular-nums">
+                        {clampedMin}% 〜 {clampedMax}%
+                      </span>
+                    </div>
+
+                    {/* Visual Dual-Range Bar with overlapping range inputs */}
+                    <div className="relative pt-3 pb-1">
+                      <div className="relative h-2.5 w-full rounded-full bg-[#e6e6e6] border border-[#7f7f7f]">
+                        <div
+                          className="absolute top-0 bottom-0 bg-[#00428c] rounded-full"
+                          style={{
+                            left: `${clampedMin}%`,
+                            width: `${Math.max(0, clampedMax - clampedMin)}%`,
+                          }}
+                        />
+                        <div
+                          className="absolute top-0 bottom-0 right-0 bg-[#fdeeee] rounded-r-full"
+                          style={{ width: `${Math.max(0, 100 - clampedMax)}%` }}
+                        />
+                      </div>
+                      <div className="relative -mt-4 h-6">
+                        <input
+                          type="range"
+                          aria-label="割安率下限 (%)"
+                          min={0}
+                          max={95}
+                          step={0.5}
+                          value={clampedMin}
+                          onChange={(e) => {
+                            const next = Math.min(Number(e.target.value), clampedMax - 1);
+                            updateCommonNumeric('min_discount_pct', String(next));
+                          }}
+                          className="pointer-events-none absolute inset-0 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#00428c] [&::-webkit-slider-thumb]:cursor-pointer"
+                        />
+                        <input
+                          type="range"
+                          aria-label="割安率上限・安全弁 (%)"
+                          min={5}
+                          max={99.9}
+                          step={0.5}
+                          value={clampedMax}
+                          onChange={(e) => {
+                            const next = Math.max(Number(e.target.value), clampedMin + 1);
+                            updateCommonNumeric('max_realistic_discount_pct', String(next));
+                          }}
+                          className="pointer-events-none absolute inset-0 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#ce0000] [&::-webkit-slider-thumb]:cursor-pointer"
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-[#666666] font-mono tabular-nums mt-0.5">
+                        <span>0%</span>
+                        <span>25%</span>
+                        <span>50%</span>
+                        <span>75%</span>
+                        <span>100%</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-bold text-[#4B5563]">
+                            割安率下限 (min_discount_pct)
+                          </span>
+                          {minPct !== defMin && (
+                            <span className="text-[9px] font-bold text-[#92400E] font-mono tabular-nums">
+                              既定:{defMin}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-9 px-2.5 rounded-[5px] border border-[#0066be] bg-white flex items-center justify-between gap-1.5">
+                          <input
+                            type="number"
+                            step={0.5}
+                            min={0}
+                            max={95}
+                            value={minPct}
+                            onChange={(e) => updateCommonNumeric('min_discount_pct', e.target.value)}
+                            className="w-full bg-transparent text-[12px] font-bold font-mono tabular-nums text-[#111827] focus:outline-none"
+                          />
+                          <span className="text-[10px] text-[#6B7280] shrink-0">%</span>
+                        </div>
+                      </label>
+
+                      <label className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-bold text-[#a90000]">
+                            割安率上限・安全弁
+                          </span>
+                          {maxPct !== defMax && (
+                            <span className="text-[9px] font-bold text-[#92400E] font-mono tabular-nums">
+                              既定:{defMax}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-9 px-2.5 rounded-[5px] border border-[#ce0000] bg-white flex items-center justify-between gap-1.5">
+                          <input
+                            type="number"
+                            step={0.5}
+                            min={5}
+                            max={99.9}
+                            value={maxPct}
+                            onChange={(e) =>
+                              updateCommonNumeric('max_realistic_discount_pct', e.target.value)
+                            }
+                            className="w-full bg-transparent text-[12px] font-bold font-mono tabular-nums text-[#111827] focus:outline-none"
+                          />
+                          <span className="text-[10px] text-[#6B7280] shrink-0">%</span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Remaining 5 Numeric Threshold Inputs */}
               <div className="grid grid-cols-2 gap-2.5">
-                {COMMON_NUMERIC_FIELDS.map((field) => {
+                {COMMON_NUMERIC_FIELDS.filter(
+                  (f) => f.key !== 'min_discount_pct' && f.key !== 'max_realistic_discount_pct'
+                ).map((field) => {
                   const val = draft.common[field.key];
                   const def = serverData.defaults.common[field.key];
                   const isDiff = val !== def;
