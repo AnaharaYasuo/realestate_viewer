@@ -1,0 +1,60 @@
+﻿name: Terraform Plan
+
+on:
+  pull_request:
+    branches:
+      - master
+      - production
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-plan.yml'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  terraform-plan:
+    name: Terraform Validate & Plan
+    runs-on: ubuntu-latest
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.8.0
+
+      - name: Terraform Format Check
+        working-directory: ./terraform
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate (offline)
+        working-directory: ./terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Notice when GCP secrets are not configured
+        if: env.GCP_WIF == '' || env.GCP_SA == ''
+        run: |
+          echo "::warning::GCP secrets are not configured yet. Offline terraform validate passed; skipping remote terraform plan."
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Terraform Init & Plan
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        working-directory: ./terraform
+        run: |
+          terraform init -reconfigure
+          terraform plan -var="project_id=${GCP_PROJECT_ID}" -var="environment=prod"

@@ -1,0 +1,70 @@
+﻿name: Prowler GCP Security Posture Audit
+
+on:
+  schedule:
+    - cron: '0 0 * * 1'  # 毎週月曜 09:00 JST / 00:00 UTC
+  workflow_dispatch:
+    inputs:
+      severity:
+        description: 'Severity filter (e.g. critical,high or all)'
+        required: false
+        default: 'critical,high'
+
+permissions:
+  contents: read
+  id-token: write
+  security-events: write
+
+jobs:
+  prowler-gcp:
+    name: Prowler GCP Audit
+    runs-on: ubuntu-latest
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+    steps:
+      - name: Notice when GCP secrets are not configured
+        if: env.GCP_WIF == '' || env.GCP_SA == ''
+        run: |
+          echo "::warning::GCP secrets are not configured yet. Skipping Prowler GCP audit."
+
+      - name: Checkout repository
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: actions/checkout@v7
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Python
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Prowler
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        run: pip install --quiet prowler
+
+      - name: Run Prowler GCP Audit (Cloud Run & IAM)
+        if: env.GCP_WIF != '' && env.GCP_SA != ''
+        continue-on-error: true
+        run: |
+          SEV="${{ inputs.severity || 'critical,high' }}"
+          ARGS="--project-ids ${GCP_PROJECT_ID} --services cloudrun iam --output-formats sarif --output-directory prowler-out"
+          if [ "$SEV" != "all" ]; then
+            ARGS="$ARGS --severity ${SEV//,/ }"
+          fi
+          prowler gcp $ARGS
+
+      - name: Upload Prowler SARIF
+        if: env.GCP_WIF != '' && env.GCP_SA != '' && hashFiles('prowler-out/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: 'prowler-out'
+          category: 'prowler-gcp'

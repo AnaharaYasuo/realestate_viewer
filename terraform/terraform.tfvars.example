@@ -1,0 +1,7 @@
+﻿project_id  = "sumifu"
+region      = "asia-northeast1"
+environment = "prod"
+
+allowed_google_emails = [
+  "owner@example.com",
+]

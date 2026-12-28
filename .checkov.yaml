@@ -1,5 +1,5 @@
 directory:
-  - integration/realestate_crawler
+  - terraform
 
 framework:
   - terraform
