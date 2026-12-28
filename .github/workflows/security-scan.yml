@@ -1,0 +1,93 @@
+name: Security Scan (Trivy, Semgrep)
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  trivy-scan:
+    name: Trivy Security Scan (SCA & IaC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run Trivy vulnerability scanner (SCA & IaC)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,misconfig'
+          severity: 'HIGH,CRITICAL'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          trivyignores: '.trivyignore'
+          exit-code: '1'
+
+      # 初回PR時やmain未マージ時のベースライン未存在エラーでPRがブロックされないよう continue-on-error: true を付与
+      - name: Upload Trivy SARIF report
+        uses: github/codeql-action/upload-sarif@v4
+        if: (success() || failure()) && hashFiles('trivy-results.sarif') != ''
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-results.sarif'
+          category: 'trivy'
+
+  semgrep-scan:
+    name: Semgrep SAST Scan (TypeScript/React)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Detect scannable frontend source targets
+        id: targets
+        run: |
+          TARGETS=""
+          for dir in src app components lib; do
+            if [ -d "$dir" ]; then
+              TARGETS="$TARGETS $dir"
+            fi
+          done
+          TARGETS=$(echo "$TARGETS" | xargs)
+          if [ -n "$TARGETS" ]; then
+            echo "has_targets=true" >> "$GITHUB_OUTPUT"
+            echo "dirs=$TARGETS" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_targets=false" >> "$GITHUB_OUTPUT"
+            echo "No frontend source directories (src/app/components/lib) exist yet. Skipping Semgrep SAST."
+          fi
+
+      - name: Run Semgrep SAST scan
+        if: steps.targets.outputs.has_targets == 'true'
+        env:
+          SCAN_DIRS: ${{ steps.targets.outputs.dirs }}
+        run: |
+          # shellcheck disable=SC2086
+          docker run --rm -v "${{ github.workspace }}:/src" semgrep/semgrep semgrep scan \
+            --config "p/typescript" \
+            --config "p/react" \
+            --config "p/owasp-top-ten" \
+            --config "p/security-audit" \
+            --severity ERROR \
+            --exclude "tests" \
+            --exclude "**/__tests__" \
+            --sarif \
+            --output /src/semgrep.sarif \
+            --error \
+            $SCAN_DIRS
+
+      - name: Upload Semgrep SARIF report
+        uses: github/codeql-action/upload-sarif@v4
+        if: (success() || failure()) && hashFiles('semgrep.sarif') != ''
+        continue-on-error: true
+        with:
+          sarif_file: 'semgrep.sarif'
+          category: 'semgrep'

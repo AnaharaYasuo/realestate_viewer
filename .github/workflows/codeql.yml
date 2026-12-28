@@ -1,0 +1,61 @@
+name: "CodeQL Analysis"
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: '0 18 * * 0'
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: CodeQL Scan (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ 'javascript-typescript', 'actions' ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check whether target language files exist
+        id: check_files
+        env:
+          TARGET_LANG: ${{ matrix.language }}
+        run: |
+          if [ "$TARGET_LANG" = "actions" ]; then
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FOUND=$(find . -maxdepth 6 \
+            -not -path './.git/*' \
+            -not -path './node_modules/*' \
+            -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs' \) \
+            | head -n 1 || true)
+          if [ -n "$FOUND" ]; then
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            echo "No JS/TS source files found yet; skipping CodeQL ($TARGET_LANG)."
+          fi
+
+      - name: Initialize CodeQL
+        if: steps.check_files.outputs.has_files == 'true'
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Perform CodeQL Analysis
+        if: steps.check_files.outputs.has_files == 'true'
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

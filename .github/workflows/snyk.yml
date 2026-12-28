@@ -1,0 +1,84 @@
+name: Snyk Security Scan
+
+on:
+  schedule:
+    - cron: '0 0 * * *'  # 毎日 09:00 JST / 00:00 UTC
+  workflow_dispatch:
+    inputs:
+      severity_threshold:
+        description: 'Severity threshold (low, medium, high, critical)'
+        required: false
+        default: 'high'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # Free プラン月間上限（Open Source: 200, Code: 100, Container: 100, IaC: 300）を遵守するため、
+  # Snyk スキャンは日次 schedule および手動 workflow_dispatch 時のみ実行し、PR 時は実行しない。
+  snyk:
+    name: Snyk Daily Security Scan
+    runs-on: ubuntu-latest
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SEVERITY_THRESHOLD: ${{ inputs.severity_threshold || 'high' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify SNYK_TOKEN is configured
+        id: check_token
+        run: |
+          if [ -z "${SNYK_TOKEN:-}" ]; then
+            echo "::warning::SNYK_TOKEN secret is not configured yet. Skipping Snyk scan."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          mkdir -p snyk-reports
+
+      - name: Install Snyk CLI
+        if: steps.check_token.outputs.configured == 'true'
+        uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+
+      - name: Run Snyk Open Source (npm dependencies)
+        if: steps.check_token.outputs.configured == 'true' && hashFiles('package.json') != ''
+        id: snyk_oss
+        continue-on-error: true
+        run: |
+          case "$SEVERITY_THRESHOLD" in
+            low|medium|high|critical) SEV="$SEVERITY_THRESHOLD" ;;
+            *) SEV="high" ;;
+          esac
+          snyk test --severity-threshold="$SEV" \
+            --sarif-file-output=snyk-reports/snyk-oss.sarif \
+            --json-file-output=snyk-reports/snyk-oss.json
+
+      - name: Run Snyk Code (SAST)
+        if: steps.check_token.outputs.configured == 'true'
+        id: snyk_code
+        continue-on-error: true
+        run: |
+          case "$SEVERITY_THRESHOLD" in
+            low|medium|high) SEV="$SEVERITY_THRESHOLD" ;;
+            *) SEV="high" ;;
+          esac
+          snyk code test --severity-threshold="$SEV" \
+            --sarif-file-output=snyk-reports/snyk-code.sarif
+
+      - name: Upload Snyk Open Source SARIF
+        if: steps.check_token.outputs.configured == 'true' && hashFiles('snyk-reports/snyk-oss.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: 'snyk-reports/snyk-oss.sarif'
+          category: 'snyk-oss'
+
+      - name: Upload Snyk Code SARIF
+        if: steps.check_token.outputs.configured == 'true' && hashFiles('snyk-reports/snyk-code.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: 'snyk-reports/snyk-code.sarif'
+          category: 'snyk-code'

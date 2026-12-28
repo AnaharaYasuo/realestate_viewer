@@ -29,3 +29,16 @@
 1. **ゲスト（Public / 未ログイン）**: 公開物件フィード、本日の市況ブリーフィング、P10 割安度、事前計算済み AI 要点、相場観マップの閲覧＋一時フィルタのみ
 2. **一般会員（Member / ログイン）**: ゲスト機能＋「マイ条件プリセット（マイチャンネル）」保存＆「お気に入り」端末同期
 3. **オーナー（Owner）**: 上記＋ Split Inbox 3択仕分け（`未確認 / 検討中 / 値下げ待ち / 見送り` の4状態厳守）、異常値隔離、融資・30:35:35 税務プロファイル試算、即席 URL 診断、買い付け候補の比較・決裁ボード（銀行打診 PDF/Excel 出力）、分離済み `設定 > システム・管理者`
+
+---
+
+## CI・ガバナンス・セキュリティ体制
+
+`realestate_crawler` と同一の品質ゲートおよび二段階リリース（`main` → `production`）を採用しています。詳細は [`docs/operations/ci_governance_design.md`](docs/operations/ci_governance_design.md) を参照してください。
+
+- **Issue / SDD / TDD 4-Gate**: `issue-gate.yml`（Issue 先行起票・受入基準完了・仕様書更新・テスト更新を機械検証）
+- **パスフィルター付きテスト**: `test.yml`（`DESIGN.md` / `docs/**` のみの変更時は不要なアプリテストをスキップ通過）
+- **多層セキュリティスキャン**: CodeQL (`javascript-typescript`, `actions`), Trivy (SCA & IaC), Semgrep (SAST), SonarCloud, Snyk（日次/手動）
+- **レビュー・会話解決ゲート**: `review-gate.yml` + `.coderabbit.yaml`（`DESIGN.md` / `**/*.md` 除外）
+- **二段階リリースゲート**: `production-gate.yml`（`main` からのみマージ許可）+ `auto-release-pr.yml`
+

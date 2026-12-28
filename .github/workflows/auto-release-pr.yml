@@ -1,0 +1,72 @@
+name: Auto Release PR
+# main ブランチへの push を契機に、production 宛ての Release PR を自動作成・同期し Auto-merge を有効化する
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+jobs:
+  create-or-update-release-pr:
+    name: Ensure Production Release PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Ensure release PR exists and enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! git ls-remote --exit-code --heads origin production >/dev/null 2>&1; then
+            echo "production branch does not exist yet. Skipping auto release PR."
+            exit 0
+          fi
+
+          git fetch origin production:production || true
+
+          if [ "$(git rev-list --count origin/production..HEAD)" -eq 0 ]; then
+            echo "No new commits ahead of production."
+            exit 0
+          fi
+
+          EXISTING_PR=$(gh pr list --base production --head main --state open --json number --jq '.[0].number')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Release PR #$EXISTING_PR already exists. Ensuring auto-merge is active..."
+            gh pr merge "$EXISTING_PR" --auto --merge || echo "::warning::Failed to enable auto-merge on PR #$EXISTING_PR"
+            exit 0
+          fi
+
+          LATEST_SUBJECT=$(git log -1 --pretty=format:"%s")
+          PR_TITLE="release: ${LATEST_SUBJECT}"
+          COMMITS_LOG=$(git log origin/production..HEAD --oneline | head -n 30)
+          PR_BODY_FILE=$(mktemp)
+          cat > "$PR_BODY_FILE" << 'END_BODY'
+          @coderabbitai ignore
+
+          ## Production Release PR
+
+          This PR automatically promotes verified commits from main to production.
+
+          ### Commits Included
+          END_BODY
+          echo '```text' >> "$PR_BODY_FILE"
+          echo "$COMMITS_LOG" >> "$PR_BODY_FILE"
+          echo '```' >> "$PR_BODY_FILE"
+
+          NEW_PR_URL=$(gh pr create --base production --head main --title "$PR_TITLE" --body-file "$PR_BODY_FILE")
+          echo "Created Release PR: $NEW_PR_URL"
+          rm -f "$PR_BODY_FILE"
+
+          NEW_PR_NUM=$(echo "$NEW_PR_URL" | grep -oE "[0-9]+$")
+          if [ -n "$NEW_PR_NUM" ]; then
+            echo "Enabling auto-merge for PR #$NEW_PR_NUM..."
+            gh pr merge "$NEW_PR_NUM" --auto --merge || echo "::warning::Failed to enable auto-merge on PR #$NEW_PR_NUM"
+          fi
