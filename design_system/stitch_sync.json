@@ -340,7 +340,7 @@
       "size": "1440x1024",
       "route": "/settings/admin",
       "source_uri": "screens/settings-admin/SettingsAdmin.html",
-      "etag": "W/\"1798501031002333000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/app/(investor)/settings/admin/",
         "src/components/AllowlistAdminView.tsx"
@@ -356,7 +356,7 @@
       "size": "390x884",
       "route": "/settings/admin",
       "source_uri": "screens/settings-admin/MobileSettingsAdmin.html",
-      "etag": "W/\"1798501031002333000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/app/(investor)/settings/admin/",
         "src/components/AllowlistAdminView.tsx"
@@ -406,7 +406,7 @@
       "size": "1440x1024",
       "route": "/*",
       "source_uri": "screens/loading-overlay/BlockingLoadingDesktop.html",
-      "etag": "W/\"1798501031002333000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/GlobalLoadingOverlay.tsx",
         "src/app/layout.tsx",
@@ -426,7 +426,7 @@
       "size": "390x884",
       "route": "/*",
       "source_uri": "screens/loading-overlay/BlockingLoadingMobile.html",
-      "etag": "W/\"1798501031002333000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/GlobalLoadingOverlay.tsx",
         "src/app/layout.tsx",
@@ -446,7 +446,7 @@
       "size": "1440x900",
       "route": "/settings/valuation",
       "source_uri": "screens/settings-valuation/ReferenceMasterDetailDrawer.html",
-      "etag": "W/\"1798501132021433000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/investor/ReferenceMasterDetailDrawer.tsx",
         "src/app/(investor)/settings/valuation/page.tsx"
@@ -464,7 +464,7 @@
       "size": "390x884",
       "route": "/settings/valuation",
       "source_uri": "screens/settings-valuation/MobileReferenceMasterDetailDrawer.html",
-      "etag": "W/\"1798501130104256000\"",
+      "etag": "W/\"1798501416456192000\"",
       "code_paths": [
         "src/components/investor/ReferenceMasterDetailDrawer.tsx",
         "src/app/(investor)/settings/valuation/page.tsx"
