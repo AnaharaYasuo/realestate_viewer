@@ -143,5 +143,19 @@
 - **`/triage` 表示整理**:
   - 差分の乏しい「カード｜高密度行」表示切替トグルを廃止し、単一の標準カード表示へ統一。
 
+---
 
+## 9. API 通信中ブロッキング・ローディングオーバーレイ仕様 (Issue #36)
 
+- **デザイン正本（Google Stitch `16852926640442223814` 追加ノード）**:
+  - `15_Desktop_API通信中ブロッキングローディング状態` (`node_16202363198124470731`)
+  - `15m_Mobile_API通信中ブロッキングローディング状態` (`node_11080516165174999518`)
+- **参照カウント方式トラッカー（`src/lib/api/loadingTracker.ts`）**:
+  - `beginBlockingLoad(label)` / `withBlockingLoad(label, task)` / `useBlockingLoadingState()` により、複数の非同期 API 通信が並列実行されても全リクエスト完了（エラー終了含む）までローディング状態を維持し、確実に解除する。
+- **操作ブロックと DADS v2.18.5 アクセシビリティ要件（`src/components/GlobalLoadingOverlay.tsx`, `src/components/investor/InvestorShell.tsx`）**:
+  - ローディング中はルートレイアウトに常設した全画面オーバーレイ（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`）を表示し、高コントラスト枠線（`#00428c` 2px）・ローディングスピナーアイコン・状態テキスト＋操作不可案内を併記する。
+  - `InvestorShell` のメインコンテナへ HTML 標準 `inert` 属性および `aria-busy` を付与し、さらにアクティブフォーカス解除とキー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作をすべてブロックする。
+  - `@media (prefers-reduced-motion: no-preference)` によるオプトイン回転と `@media (forced-colors: active)` 枠線維持に準拠する。
+- **適用範囲**:
+  - `EstateScopeApiClient` 全非同期 API 通信（物件フィード・件数集計・税務スキーマ・税務試算・AI ブリーフ・URL/手動査定・ピックアップフィルタ取得/保存）
+  - `InvestorProvider`（IAP セッション確認・ログアウト）、`AuthModal`、`AllowlistAdminView`、`/settings/valuation`

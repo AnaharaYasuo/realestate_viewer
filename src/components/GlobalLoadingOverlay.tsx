@@ -19,7 +19,7 @@ interface GlobalLoadingOverlayProps {
 export default function GlobalLoadingOverlay({
   forceActive = false,
   forceLabel = '読み込み中...',
-}: GlobalLoadingOverlayProps) {
+}: Readonly<GlobalLoadingOverlayProps>) {
   const state = useBlockingLoadingState();
   const isActive = forceActive || state.active;
   const label = state.active ? state.label : forceLabel;
@@ -54,18 +54,7 @@ export default function GlobalLoadingOverlay({
       aria-live="polite"
       aria-busy="true"
       data-testid="global-loading-overlay"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onMouseDown={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onTouchStart={(e) => {
-        e.stopPropagation();
-      }}
-      className="fixed inset-0 z-[100] bg-[#1a1a1a]/45 backdrop-blur-[1px] flex items-center justify-center p-4 cursor-wait select-none overscroll-contain"
+      className="fixed inset-0 z-[100] bg-[#1a1a1a]/45 backdrop-blur-[1px] flex items-center justify-center p-4 cursor-wait select-none overscroll-contain pointer-events-auto"
     >
       <div className="es-loading-card w-full max-w-[360px] rounded-xl bg-white border-2 border-[#00428c] px-6 py-7 text-center shadow-xl">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#f0f9ff] border border-[#0066be]">

@@ -708,6 +708,55 @@ export class EstateScopeApiClient {
     return note;
   }
 
+  private parseSecondOpinionUrlPayload(data: {
+    data_source?: string;
+    property_type?: string;
+    property_info?: Record<string, unknown>;
+    prediction?: Record<string, unknown>;
+  }) {
+    const info = data.property_info || {};
+    const pred = data.prediction || {};
+    const st = info.station1 || info.stationName;
+    const walk = info.railwayWalkMinute1 || info.walkMinute;
+    const rawPrice = normalizeYenToMan(info.price);
+    const askingPriceMan = rawPrice > 0 ? rawPrice : 5000;
+    const rawRent = Number(pred.estimated_annual_rent ?? info.annualRent ?? 0);
+    let annualRentMan = Math.round(askingPriceMan * 0.072 * 10) / 10;
+    if (rawRent >= 10_000) {
+      annualRentMan = Math.round((rawRent / 10_000) * 10) / 10;
+    } else if (rawRent > 0) {
+      annualRentMan = rawRent;
+    }
+    const fallbackGross =
+      askingPriceMan > 0 ? Math.round((annualRentMan / askingPriceMan) * 1000) / 10 : null;
+    const expectedGrossYieldPct = Number(pred.expected_gross_yield) || fallbackGross;
+    const expectedNetYieldPct =
+      Number(pred.expected_net_yield) ||
+      (expectedGrossYieldPct ? Math.round(expectedGrossYieldPct * 0.82 * 10) / 10 : null);
+    let ageYears: number | null = 20;
+    if (typeof info.chikunengetsuStr === 'string') {
+      const m = info.chikunengetsuStr.match(/(19\d{2}|20\d{2})/);
+      if (m) ageYears = Math.max(0, new Date().getFullYear() - Number(m[1]));
+    }
+    return {
+      dataSource: data.data_source || 'realestate_api',
+      propertyType: normalizePropertyCategory(data.property_type || info.propertyType),
+      propertyName: String(info.propertyName || info.property_name || info.address || 'URL査定物件'),
+      address: String(info.address || '住所未取得'),
+      stationSummary: st ? `${String(st)} 徒歩${walk ?? '?'}分` : String(info.traffic || '—'),
+      structure: String(info.kouzou || info.structure || '鉄骨造'),
+      askingPriceMan,
+      annualRentMan,
+      predictedPriceMan:
+        Number(pred.second_stage_predicted_price ?? pred.first_stage_predicted_price) || null,
+      dcfPriceMan: Number(pred.dcf_theoretical_price) || null,
+      expectedGrossYieldPct,
+      expectedNetYieldPct,
+      ageYears,
+      units: Number(info.soukosu) || 8,
+    };
+  }
+
   async runSecondOpinionByUrl(params: {
     url: string;
     profile: SearchProfile;
@@ -716,20 +765,22 @@ export class EstateScopeApiClient {
   }): Promise<SecondOpinionResult> {
     return withBlockingLoad('URL査定・AI診断を実行中...', async () => {
       params.onStage?.(0);
-      let dataSource = 'mock_estimator';
-      let propertyName = '個別URL査定物件';
-      let address = '東京都練馬区（URL取得）';
-      let stationSummary = '最寄駅確認中';
-      let structure = '鉄骨造';
-      let ageYears: number | null = 20;
-      let units: number | null = 8;
-      let propertyType = normalizePropertyCategory('invest_apartment');
-      let askingPriceMan = 6800;
-      let annualRentMan = 510;
-      let predictedPriceMan: number | null = 7950;
-      let dcfPriceMan: number | null = 7420;
-      let expectedGrossYieldPct: number | null = 7.5;
-      let expectedNetYieldPct: number | null = 6.1;
+      let parsed = {
+        dataSource: 'mock_estimator',
+        propertyName: '個別URL査定物件',
+        address: '東京都練馬区（URL取得）',
+        stationSummary: '最寄駅確認中',
+        structure: '鉄骨造',
+        ageYears: 20 as number | null,
+        units: 8 as number | null,
+        propertyType: normalizePropertyCategory('invest_apartment'),
+        askingPriceMan: 6800,
+        annualRentMan: 510,
+        predictedPriceMan: 7950 as number | null,
+        dcfPriceMan: 7420 as number | null,
+        expectedGrossYieldPct: 7.5 as number | null,
+        expectedNetYieldPct: 6.1 as number | null,
+      };
 
       if (this.mode === 'live') {
         params.onStage?.(1);
@@ -760,68 +811,21 @@ export class EstateScopeApiClient {
         }
 
         params.onStage?.(2);
-        const info = data.property_info || {};
-        const pred = data.prediction || {};
-        dataSource = data.data_source || 'realestate_api';
-        propertyType = normalizePropertyCategory(data.property_type || info.propertyType);
-        propertyName = String(
-          info.propertyName || info.property_name || info.address || 'URL査定物件'
-        );
-        address = String(info.address || '住所未取得');
-        const st = info.station1 || info.stationName;
-        const walk = info.railwayWalkMinute1 || info.walkMinute;
-        stationSummary = st ? `${String(st)} 徒歩${walk ?? '?'}分` : String(info.traffic || '—');
-        structure = String(info.kouzou || info.structure || '鉄骨造');
-        const rawPrice = normalizeYenToMan(info.price);
-        askingPriceMan = rawPrice > 0 ? rawPrice : 5000;
-        const rawRent = Number(pred.estimated_annual_rent ?? info.annualRent ?? 0);
-        annualRentMan =
-          rawRent >= 10_000
-            ? Math.round((rawRent / 10_000) * 10) / 10
-            : rawRent > 0
-            ? rawRent
-            : Math.round(askingPriceMan * 0.072 * 10) / 10;
-        predictedPriceMan =
-          Number(pred.second_stage_predicted_price ?? pred.first_stage_predicted_price) || null;
-        dcfPriceMan = Number(pred.dcf_theoretical_price) || null;
-        expectedGrossYieldPct =
-          Number(pred.expected_gross_yield) ||
-          (askingPriceMan > 0 ? Math.round((annualRentMan / askingPriceMan) * 1000) / 10 : null);
-        expectedNetYieldPct =
-          Number(pred.expected_net_yield) ||
-          (expectedGrossYieldPct ? Math.round(expectedGrossYieldPct * 0.82 * 10) / 10 : null);
-        if (typeof info.chikunengetsuStr === 'string') {
-          const m = info.chikunengetsuStr.match(/(19\d{2}|20\d{2})/);
-          if (m) ageYears = Math.max(0, new Date().getFullYear() - Number(m[1]));
-        }
-        if (info.soukosu) units = Number(info.soukosu) || units;
+        parsed = this.parseSecondOpinionUrlPayload(data);
       } else {
         await new Promise((r) => setTimeout(r, 250));
         params.onStage?.(1);
         await new Promise((r) => setTimeout(r, 250));
         params.onStage?.(2);
-        propertyName = `URL査定候補（${new URL(params.url).hostname}）`;
+        parsed.propertyName = `URL査定候補（${new URL(params.url).hostname}）`;
       }
 
       params.onStage?.(3);
       return this.buildSecondOpinionResult({
         source: 'url',
-        dataSource,
-        propertyName,
         pageUrl: params.url.trim(),
-        propertyType,
-        address,
-        stationSummary,
-        structure,
-        ageYears,
-        units,
-        askingPriceMan,
-        annualRentMan,
-        predictedPriceMan,
-        dcfPriceMan,
-        expectedGrossYieldPct,
-        expectedNetYieldPct,
         profile: params.profile,
+        ...parsed,
       });
     });
   }
