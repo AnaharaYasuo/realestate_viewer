@@ -45,7 +45,7 @@
 
 - **ディレクトリ**: `terraform/`（GCS backend: `sumifu-terraform-state` / prefix: `realestate-viewer/prod`）
 - **実行基盤**: Cloud Run v2 (`realestate-web-prod`, `asia-northeast1`, `min=0 / max=2`, `1 vCPU / 512Mi`, `cpu_idle=true`)
-- **認証**: Cloud Run Native IAP (`iap_enabled = true`) + `allowed_google_emails` に対する `roles/iap.httpsResourceAccessor`
+- **認証**: Cloud Run Native IAP (`iap_enabled = true`) + IAP サービスエージェント (`google_project_service_identity.iap_sa` → `roles/run.invoker`) + カスタム OAuth クライアント紐付け (`google_iap_settings.viewer_web_iap_settings`) + `allowed_google_emails` に対する `roles/iap.httpsResourceAccessor`
 - **共有リソース参照 (`data` ブロック)**: `realestate_crawler` が管理する `realestate-crawler-prod` (Artifact Registry)、`realestate-api-prod` (Cloud Run)、`viewer-api-invoker-prod` (SA)、`realestate-estimation-api-key-prod` (Secret Manager) を読み取り専用参照。
 - **Drift 防止**: `viewer_web_service` に `lifecycle { ignore_changes = [template[0].containers[0].image] }` を設定し、`deploy-production.yml` からの `:<sha>` 更新と競合しない設計とする。
 
@@ -64,7 +64,7 @@
 
 以下のシークレットを設定すると、外部品質ゲートおよび GCP 本番デプロイが完全自動で稼働します（未設定時は CI をブロックせず安全にスキップします）。
 
-1. **GCP WIF / Project / IAP**: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCP_PROJECT_ID` (既定: `sumifu`), `TF_VAR_ALLOWED_GOOGLE_EMAILS`（JSON 配列形式、例: `["user@example.com"]`。`deploy-production.yml` / `terraform-plan.yml` から `TF_VAR_allowed_google_emails` として Terraform へ注入）
+1. **GCP WIF / Project / IAP**: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCP_PROJECT_ID` (既定: `sumifu`), `TF_VAR_ALLOWED_GOOGLE_EMAILS`（JSON 配列形式、例: `["user@example.com"]`）, `TF_VAR_IAP_OAUTH_CLIENT_ID`, `TF_VAR_IAP_OAUTH_CLIENT_SECRET`（個人 GCP プロジェクトのカスタム OAuth クライアントを `google_iap_settings` で IAP へ紐付け。デプロイ SA に `roles/iap.settingsAdmin` が必要）
 2. **SonarCloud**: `SONAR_TOKEN`（プロジェクト `AnaharaYasuo_realestate_viewer` / 組織 `anaharayasuo`）
 3. **Snyk**: `SNYK_TOKEN`
 4. **CodeRabbit**: GitHub App の対象リポジトリに `AnaharaYasuo/realestate_viewer` を追加
