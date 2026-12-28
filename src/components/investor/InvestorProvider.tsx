@@ -379,11 +379,10 @@ export function InvestorProvider({
     (id: string) => {
       if (isGuest) return;
       setProfiles((prev) => {
-        if (prev.length <= 1) return prev;
         const updated = prev.filter((p) => p.id !== id);
         saveLocalProfiles(updated);
-        if (activeProfileId === id && updated[0]) {
-          setActiveProfileId(updated[0].id);
+        if (activeProfileId === id) {
+          setActiveProfileId(updated[0]?.id ?? '');
         }
         return updated;
       });
