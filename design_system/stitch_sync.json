@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T15:55:00Z",
-  "last_change_summary": "Issue #44: Added clickable ConceptHint explainers, Section 3 reference masters (/settings/valuation), /triage detail pane improvements (vertical Strengths/DD, sentiment badges, DCF breakdown, coverage/FAR & rentable volume), and concise ExternalAiConsultPanel prompt + URL-first + PNG capture copy.",
+  "last_synced_at": "2026-12-28T22:50:00Z",
+  "last_change_summary": "Issue #55: Updated /triage DCF breakdown accordion to render live backend 10-year DCF breakdown (PV of NCF, PV of Terminal Value with income vs physical floor & demolition cost, initial CapEx, yearly CF table) and added structural demolition unit cost table to /settings/valuation.",
   "screens": [
     {
       "id": "node_5964822641581719026",

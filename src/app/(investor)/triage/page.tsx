@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
+import DcfBreakdownCard from '@/components/investor/DcfBreakdownCard';
 import ExternalAiConsultPanel from '@/components/investor/ExternalAiConsultPanel';
 import { buildExternalAiContextFromProperty } from '@/lib/domain/externalAiPrompt';
 import {
@@ -197,6 +198,7 @@ function HybridDailyFeedContent() {
     role,
     isGuest,
     isOwner,
+    apiMode,
     openAuthModal,
     items,
     summary,
@@ -1151,77 +1153,12 @@ function HybridDailyFeedContent() {
           </tbody>
         </table>
 
-        {/* DCF Valuation Breakdown (collapsible in detail pane) */}
-        {item.evaluation.dcfPriceMan && item.evaluation.dcfPriceMan > 0 && (() => {
-          const dcfMan = item.evaluation.dcfPriceMan;
-          const netYield = item.evaluation.expectedNetYieldPct ?? item.grossYieldPct ?? 6.5;
-          const grossYield = item.grossYieldPct ?? Number((netYield / 0.8).toFixed(1));
-          const discountRate = Math.max(0.03, (netYield + 0.4) / 100);
-          const estAnnualNoiMan = Math.round(dcfMan * (netYield / 100));
-          const estAnnualGrossMan = Math.round(dcfMan * (grossYield / 100));
-          const opexPct = grossYield > 0 ? Math.max(0, Math.round((1 - netYield / grossYield) * 100)) : 20;
-          // 10-year PV of NOI annuity + PV of terminal value (net of 3.5% selling cost)
-          const annuityFactor = (1 - Math.pow(1 + discountRate, -10)) / discountRate;
-          const pvNoiMan = Math.min(dcfMan, Math.round(estAnnualNoiMan * annuityFactor));
-          const pvExitMan = Math.max(0, dcfMan - pvNoiMan);
-          const noiSharePct = Math.round((pvNoiMan / dcfMan) * 100);
-          const exitSharePct = Math.max(0, 100 - noiSharePct);
-          const diffPct = item.priceMan > 0 ? Math.round(((dcfMan - item.priceMan) / item.priceMan) * 100) : 0;
-
-          return (
-            <details className="rounded-lg border border-[#0066be] bg-[#f0f9ff]/60 overflow-hidden">
-              <summary className="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-[13px] font-bold text-[#00428c] cursor-pointer hover:bg-[#f0f9ff]">
-                <span>DCF理論価格の内訳（{dcfMan.toLocaleString('ja-JP')}万円）</span>
-                <span className="inline-flex items-center gap-1.5 shrink-0">
-                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold es-numeric ${
-                    diffPct >= 0
-                      ? 'bg-[#e6f5ec] border border-[#1d8b56] text-[#115a36]'
-                      : 'bg-[#fbf5e0] border border-[#927200] text-[#8b3200]'
-                  }`}>
-                    売出比 {diffPct >= 0 ? `+${diffPct}%` : `${diffPct}%`}
-                  </span>
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                </span>
-              </summary>
-              <div className="px-3 pb-3 pt-1 space-y-2.5 text-[12px] text-[#1a1a1a] bg-white border-t border-[#0066be]/30">
-                <div className="grid grid-cols-2 gap-2 es-numeric">
-                  <div className="p-2 rounded bg-[#f2f2f2] border border-[#d4d4d4]">
-                    <div className="text-[10px] font-bold text-[#4d4d4d]">想定年間賃料 / 純収益(NOI)</div>
-                    <div className="text-[13px] font-bold mt-0.5">
-                      {estAnnualGrossMan.toLocaleString('ja-JP')}万 / {estAnnualNoiMan.toLocaleString('ja-JP')}万
-                    </div>
-                  </div>
-                  <div className="p-2 rounded bg-[#f2f2f2] border border-[#d4d4d4]">
-                    <div className="text-[10px] font-bold text-[#4d4d4d]">期待表面 / 実質利回り (経費率)</div>
-                    <div className="text-[13px] font-bold mt-0.5">
-                      {grossYield.toFixed(1)}% / {netYield.toFixed(1)}% ({opexPct}%)
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-bold es-numeric">
-                    <span className="text-[#00428c]">10年純収益PV: {pvNoiMan.toLocaleString('ja-JP')}万 ({noiSharePct}%)</span>
-                    <span className="text-[#5109ad]">10年後出口PV: {pvExitMan.toLocaleString('ja-JP')}万 ({exitSharePct}%)</span>
-                  </div>
-                  <div className="h-2.5 w-full rounded-full overflow-hidden flex border border-[#7f7f7f]">
-                    <div style={{ width: `${noiSharePct}%` }} className="bg-[#00428c]" />
-                    <div style={{ width: `${exitSharePct}%` }} className="bg-[#5109ad]" />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#4d4d4d] pt-1 border-t border-[#e6e6e6]">
-                  <span className="es-numeric">前提: 10年保有・割引率 {(discountRate * 100).toFixed(2)}%・売却諸費 3.5%</span>
-                  {isOwner && (
-                    <Link href="/settings/valuation" className="text-[#00118f] underline font-bold shrink-0">
-                      モデル前提を見る
-                    </Link>
-                  )}
-                </div>
-              </div>
-            </details>
-          );
-        })()}
+        {/* DCF Valuation Breakdown (exact backend SSOT breakdown on expand, Issue #55) */}
+        <DcfBreakdownCard
+          item={item}
+          isOwner={isOwner}
+          dataSource={apiMode === 'live' ? 'live' : 'mock'}
+        />
 
         {/* Public / Member CTA Row */}
         <div className="flex flex-wrap items-center gap-2">

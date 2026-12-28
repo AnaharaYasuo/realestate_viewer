@@ -32,7 +32,9 @@ class TestIssue44ConceptHintAndMasters(unittest.TestCase):
 
     def test_triage_spec_table_includes_coverage_far_and_rentable_volume(self) -> None:
         triage_src = (ROOT / "src/app/(investor)/triage/page.tsx").read_text(encoding="utf-8")
+        dcf_card_src = (ROOT / "src/components/investor/DcfBreakdownCard.tsx").read_text(encoding="utf-8")
         normalizer_src = (ROOT / "src/lib/api/normalizer.ts").read_text(encoding="utf-8")
+        combined_triage = triage_src + "\n" + dcf_card_src
         for token in (
             "建ぺい率 / 容積率",
             "最大延床 / レンタブル",
@@ -41,7 +43,7 @@ class TestIssue44ConceptHintAndMasters(unittest.TestCase):
             "floorAreaRatioPct",
             "DCF理論価格の内訳",
         ):
-            self.assertIn(token, triage_src)
+            self.assertIn(token, combined_triage)
         self.assertIn("parsePctNumber", normalizer_src)
         self.assertIn("raw.kenpei", normalizer_src)
         self.assertIn("raw.youseki", normalizer_src)

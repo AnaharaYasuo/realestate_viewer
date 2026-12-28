@@ -26,6 +26,9 @@ interface ValuationModelConfig {
     struct_rent_factor: Record<string, number>;
     struct_cap_spread_pct: Record<string, number>;
     struct_age_decay: Record<string, [number, number]>;
+    demolition_unit_cost_man?: Record<string, number>;
+    min_demolition_cost_man?: number;
+    physical_floor_haircut?: number;
     policy: string[];
   };
   ml: {
@@ -167,6 +170,9 @@ const DEFAULT_VALUATION_MODEL_CONFIG: ValuationModelConfig = {
       LS: [0.0095, 0.58],
       W: [0.011, 0.54],
     },
+    demolition_unit_cost_man: { SRC: 3.5, RC: 3.0, S: 2.2, LS: 1.8, W: 1.5 },
+    min_demolition_cost_man: 80,
+    physical_floor_haircut: 0.85,
     policy: [
       'ターゲットリーク完全遮断: 売出価格・掲載表面利回りは DCF 理論価格の入力から除外',
       '100% 決定論的算定: 周辺賃料マスタ・地価・ハザード・構造係数のみで算出（LLM 不使用）',
@@ -397,13 +403,17 @@ export default function ValuationModelSettingsPage() {
                     <th scope="col" className="py-2 pr-2">構造</th>
                     <th scope="col" className="py-2 px-2">賃料補正</th>
                     <th scope="col" className="py-2 px-2">Cap スプレッド</th>
-                    <th scope="col" className="py-2 pl-2">年劣化 / 下限</th>
+                    <th scope="col" className="py-2 px-2">年劣化 / 下限</th>
+                    <th scope="col" className="py-2 pl-2">解体単価 (万円/㎡)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {Object.keys(STRUCT_LABELS).map((code) => {
                     const decay = config.dcf.struct_age_decay[code];
                     const spread = config.dcf.struct_cap_spread_pct[code] ?? 0;
+                    const demoUnit =
+                      config.dcf.demolition_unit_cost_man?.[code] ??
+                      DEFAULT_VALUATION_MODEL_CONFIG.dcf.demolition_unit_cost_man?.[code];
                     return (
                       <tr key={code} className="border-b border-[#d4d4d4]">
                         <td className="py-2 pr-2 font-bold text-[#1a1a1a]">{STRUCT_LABELS[code]}</td>
@@ -413,16 +423,24 @@ export default function ValuationModelSettingsPage() {
                         <td className="py-2 px-2 font-bold">
                           {spread >= 0 ? `+${spread.toFixed(2)}%` : `${spread.toFixed(2)}%`}
                         </td>
-                        <td className="py-2 pl-2 text-[#4d4d4d]">
+                        <td className="py-2 px-2 text-[#4d4d4d]">
                           {decay
                             ? `${(decay[0] * 100).toFixed(2)}%/年 (下限 ${Math.round(decay[1] * 100)}%)`
                             : '-'}
+                        </td>
+                        <td className="py-2 pl-2 font-bold text-[#1a1a1a]">
+                          {demoUnit != null ? `${demoUnit.toFixed(1)}万/㎡` : '-'}
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+              <p className="text-[11px] text-[#4d4d4d] mt-1.5 es-numeric">
+                ※ 耐用年数超過時（区分マンション除く）は解体費（構造別単価×延床面積・下限{' '}
+                {config.dcf.min_demolition_cost_man ?? 80}万円）を控除し、物理残存フロアは換金掛け目{' '}
+                {Math.round((config.dcf.physical_floor_haircut ?? 0.85) * 100)}% を適用します。
+              </p>
             </div>
           </div>
 
