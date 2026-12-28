@@ -1,0 +1,84 @@
+name: SonarCloud Analysis
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect Changes
+    if: github.event_name != 'pull_request' || github.base_ref != 'production'
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Path Filter
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            app:
+              - 'src/**'
+              - 'app/**'
+              - 'components/**'
+              - 'lib/**'
+              - 'package.json'
+              - 'tsconfig.json'
+              - 'Dockerfile'
+              - '.github/workflows/sonar.yml'
+
+  sonarcloud:
+    name: SonarCloud Scan
+    needs: changes
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      APP_CHANGED: ${{ needs.changes.outputs.app }}
+    steps:
+      - name: Skip when only docs or DESIGN.md changed
+        if: env.APP_CHANGED != 'true'
+        run: echo "App source files not modified (DESIGN.md / docs only). Skipping SonarCloud scan."
+
+      - name: Notice when SONAR_TOKEN is not yet configured
+        if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN == ''
+        run: |
+          echo "::warning::SONAR_TOKEN secret is not configured yet. Configure SONAR_TOKEN and link AnaharaYasuo_realestate_viewer in SonarCloud to activate strict Quality Gate checks."
+
+      - name: Checkout repository
+        if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN != ''
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN != ''
+        uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: 'temurin'
+
+      - name: Cache SonarCloud packages
+        if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN != ''
+        uses: actions/cache@v6
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}-${{ hashFiles('sonar-project.properties') }}
+          restore-keys: sonar-${{ runner.os }}-
+
+      - name: SonarCloud Scan
+        if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: >
+            "-Dsonar.sourceEncoding=UTF-8"
+            "-Dsonar.qualitygate.wait=true"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

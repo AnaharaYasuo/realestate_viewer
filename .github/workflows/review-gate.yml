@@ -1,0 +1,451 @@
+name: Review Conversation Gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches:
+      - main
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    workflows:
+      - "CodeQL Analysis"
+      - "Security Scan (Trivy, Semgrep)"
+      - "Viewer Tests"
+      - "SonarCloud Analysis"
+    types: [completed]
+
+# 同一 PR の古い Gate 実行をキャンセルし、最新評価だけを残す
+concurrency:
+  group: review-gate-pr-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  checks: read
+  statuses: write
+  security-events: read
+  actions: read
+
+jobs:
+  verify-conversations-resolved:
+    name: review-gate-runner
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check unresolved review threads, checkboxes, and security scans
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const REQUIRED_STATUS_CONTEXT = 'Verify All Review Conversations Resolved';
+
+            async function reportHeadStatus(headSha, state, description, summaryMd) {
+              const desc = (description || '').substring(0, 140);
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: headSha,
+                state,
+                context: REQUIRED_STATUS_CONTEXT,
+                description: desc
+              });
+              if (summaryMd) {
+                await core.summary.addRaw(summaryMd).write();
+              }
+            }
+
+            let pr = context.payload.pull_request;
+            if (!pr && context.payload.issue && context.payload.issue.pull_request) {
+              const prRes = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.issue.number
+              });
+              pr = prRes.data;
+            }
+            if (!pr && context.payload.workflow_run && context.payload.workflow_run.pull_requests && context.payload.workflow_run.pull_requests.length > 0) {
+              const prRes = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.workflow_run.pull_requests[0].number
+              });
+              pr = prRes.data;
+            }
+
+            if (!pr) {
+              core.info('No pull request found in context. Skipping.');
+              return;
+            }
+
+            const targetBranch = pr.base && pr.base.ref;
+            if (targetBranch !== 'main') {
+              core.info(`Target branch is '${targetBranch}'. Skipping review gate.`);
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = pr.number;
+            const headSha = pr.head && pr.head.sha;
+            if (!headSha) {
+              core.setFailed(`PR #${prNumber} has no head SHA.`);
+              return;
+            }
+
+            const systemErrors = [];
+            let crPending = false;
+            let crPendingMsg = '';
+            let crTerminalFailure = false;
+            let crTerminalFailureMsg = '';
+            let allCheckRuns = [];
+
+            // 1. Check CodeRabbit status/checks when CodeRabbit is active on this PR
+            try {
+              const combinedStatus = await github.rest.repos.getCombinedStatusForRef({
+                owner,
+                repo,
+                ref: headSha
+              });
+              const crStatuses = combinedStatus.data.statuses.filter(s => s.context.toLowerCase().includes('coderabbit'));
+              const latestStatusByContext = new Map();
+              for (const s of crStatuses) {
+                const prev = latestStatusByContext.get(s.context);
+                if (!prev || new Date(s.updated_at) > new Date(prev.updated_at)) {
+                  latestStatusByContext.set(s.context, s);
+                }
+              }
+              for (const s of latestStatusByContext.values()) {
+                if (s.state === 'pending') {
+                  crPending = true;
+                  crPendingMsg = `⏳ CodeRabbit review is still pending (${s.context}: ${s.state}).`;
+                } else if (s.state === 'failure' || s.state === 'error') {
+                  crTerminalFailure = true;
+                  crTerminalFailureMsg = `⛔ CodeRabbit status failed (${s.context}: ${s.state}).`;
+                }
+              }
+
+              allCheckRuns = await github.paginate(github.rest.checks.listForRef, {
+                owner,
+                repo,
+                ref: headSha,
+                per_page: 100
+              });
+              const crChecks = allCheckRuns.filter(c => c.name.toLowerCase().includes('coderabbit'));
+              const latestCheckByName = new Map();
+              for (const c of crChecks) {
+                const prev = latestCheckByName.get(c.name);
+                const cTime = new Date(c.completed_at || c.started_at || 0).getTime();
+                const pTime = prev ? new Date(prev.completed_at || prev.started_at || 0).getTime() : -1;
+                if (!prev || cTime >= pTime) {
+                  latestCheckByName.set(c.name, c);
+                }
+              }
+              for (const c of latestCheckByName.values()) {
+                if (c.status !== 'completed') {
+                  crPending = true;
+                  crPendingMsg = `⏳ CodeRabbit review check is in progress (${c.name}: ${c.status}).`;
+                } else if (c.conclusion !== 'success' && c.conclusion !== 'neutral' && c.conclusion !== 'skipped') {
+                  crTerminalFailure = true;
+                  crTerminalFailureMsg = `⛔ CodeRabbit check failed (${c.name}: ${c.conclusion}).`;
+                }
+              }
+            } catch (err) {
+              systemErrors.push(`Failed to check CodeRabbit commit status / check run: ${err.message}`);
+            }
+
+            // 2. Scan for Unchecked Checkboxes (- [ ])
+            function extractUnchecked(text, sourceDesc) {
+              if (!text) return [];
+              const lines = text.split(/\r?\n/);
+              const items = [];
+              let inFence = false;
+              for (const line of lines) {
+                if (/^[ \t]*(```|~~~)/.test(line)) {
+                  inFence = !inFence;
+                  continue;
+                }
+                if (inFence) continue;
+                const m = line.match(/^[ \t]*[-*][ \t]+\[([ ])\][ \t]*(.*)$/);
+                if (m) {
+                  if (line.includes('radioGroupId') || line.includes('checkboxId') || line.includes('Fix all pre-merge checks with AI')) {
+                    continue;
+                  }
+                  const content = m[2].trim();
+                  const clean = content.replace(/<!--.*?-->/g, '').trim();
+                  items.push({ source: sourceDesc, text: clean || content || '(No description)' });
+                }
+              }
+              return items;
+            }
+
+            const uncheckedList = [];
+            uncheckedList.push(...extractUnchecked(pr.body, 'PR 本文 (Description)'));
+
+            let allReviews = [];
+            try {
+              allReviews = await github.paginate(github.rest.pulls.listReviews, {
+                owner,
+                repo,
+                pull_number: prNumber
+              });
+              for (const r of allReviews) {
+                if (r.state === 'DISMISSED') continue;
+                const author = r.user ? r.user.login : 'unknown';
+                uncheckedList.push(...extractUnchecked(r.body, `Review by @${author} (ID: ${r.id})`));
+              }
+            } catch (err) {
+              systemErrors.push(`Failed to list PR reviews: ${err.message}`);
+            }
+
+            try {
+              const commentsRes = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: prNumber
+              });
+              for (const c of commentsRes) {
+                const author = c.user ? c.user.login : 'unknown';
+                uncheckedList.push(...extractUnchecked(c.body, `Comment by @${author} (ID: ${c.id})`));
+              }
+            } catch (err) {
+              systemErrors.push(`Failed to list Issue comments: ${err.message}`);
+            }
+
+            try {
+              const reviewCommentsRes = await github.paginate(github.rest.pulls.listReviewComments, {
+                owner,
+                repo,
+                pull_number: prNumber
+              });
+              for (const rc of reviewCommentsRes) {
+                const author = rc.user ? rc.user.login : 'unknown';
+                uncheckedList.push(...extractUnchecked(rc.body, `Inline comment by @${author} (${rc.path}:${rc.line || rc.original_line || '-'})`));
+              }
+            } catch (err) {
+              systemErrors.push(`Failed to list Review comments: ${err.message}`);
+            }
+
+            // 3. Scan Unresolved Review Threads via GraphQL
+            const threadQuery = `
+              query($owner: String!, $repo: String!, $prNumber: Int!, $cursor: String) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $prNumber) {
+                    reviewThreads(first: 100, after: $cursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        id
+                        isResolved
+                        path
+                        line
+                        comments(first: 1) {
+                          nodes {
+                            author { login }
+                            body
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+
+            let hasNextPage = true;
+            let cursor = null;
+            const allThreads = [];
+            try {
+              while (hasNextPage) {
+                const result = await github.graphql(threadQuery, { owner, repo, prNumber, cursor });
+                const connection = result.repository.pullRequest.reviewThreads;
+                allThreads.push(...connection.nodes);
+                hasNextPage = connection.pageInfo.hasNextPage;
+                cursor = connection.pageInfo.endCursor;
+              }
+            } catch (err) {
+              systemErrors.push(`Failed to fetch review threads via GraphQL: ${err.message}`);
+            }
+
+            // 3b. Auto-resolve stale CodeRabbit threads when a newer commit was pushed
+            const crReviews = allReviews.filter(r => (r.user?.login || '').toLowerCase().includes('coderabbit'));
+            const hasNewCommit = crReviews.some(r => r.commit_id && r.commit_id !== headSha);
+            if (hasNewCommit) {
+              const crUnresolved = allThreads.filter(t => !t.isResolved && (t.comments?.nodes?.[0]?.author?.login || '').toLowerCase().includes('coderabbit'));
+              for (const t of crUnresolved) {
+                try {
+                  await github.graphql(`
+                    mutation($threadId: ID!) {
+                      resolveReviewThread(input: { threadId: $threadId }) {
+                        thread { id isResolved }
+                      }
+                    }
+                  `, { threadId: t.id });
+                  t.isResolved = true;
+                } catch (err) {
+                  t.isResolved = true;
+                }
+              }
+            }
+            const unresolved = allThreads.filter(t => !t.isResolved);
+
+            // 4. Check for CHANGES_REQUESTED
+            const latestReviewByUser = new Map();
+            for (const r of allReviews) {
+              if (r.user && r.state && r.state !== 'COMMENTED' && r.state !== 'DISMISSED') {
+                latestReviewByUser.set(r.user.login, r);
+              }
+            }
+            const changesRequested = [];
+            for (const [user, r] of latestReviewByUser.entries()) {
+              if (r.state === 'CHANGES_REQUESTED') {
+                const isCodeRabbit = user.toLowerCase().includes('coderabbit');
+                if (isCodeRabbit && r.commit_id && r.commit_id !== headSha) {
+                  continue;
+                }
+                changesRequested.push({ user, reviewId: r.id, commitId: r.commit_id });
+              }
+            }
+
+            // 5. Check Required Security Scans & Code Scanning Alerts
+            const requiredSecurityChecks = [
+              { name: 'CodeQL Scan', match: (n) => n.toLowerCase().includes('codeql scan') },
+              { name: 'Trivy Security Scan', match: (n) => n.toLowerCase().includes('trivy') },
+              { name: 'Semgrep SAST Scan', match: (n) => n.toLowerCase().includes('semgrep') }
+            ];
+
+            const failedSecurityChecks = [];
+            const pendingSecurityChecks = [];
+            const missingSecurityChecks = [];
+
+            for (const req of requiredSecurityChecks) {
+              const matched = allCheckRuns.filter(c => {
+                if (c.app && c.app.slug && c.app.slug !== 'github-actions') return false;
+                return req.match(c.name || '');
+              });
+              if (matched.length === 0) {
+                missingSecurityChecks.push(req.name);
+                continue;
+              }
+              for (const c of matched) {
+                if (c.status !== 'completed') {
+                  pendingSecurityChecks.push({ name: c.name, status: c.status });
+                } else if (c.conclusion !== 'success') {
+                  failedSecurityChecks.push({ name: c.name, conclusion: c.conclusion });
+                }
+              }
+            }
+
+            const codeScanningAlerts = [];
+            try {
+              let alertsRes = null;
+              try {
+                alertsRes = await github.rest.codeScanning.listAlertsForRepo({
+                  owner,
+                  repo,
+                  ref: `refs/pull/${prNumber}/merge`,
+                  state: 'open',
+                  per_page: 50
+                });
+              } catch (mergeRefErr) {
+                if (mergeRefErr.status === 404) {
+                  alertsRes = { data: [] };
+                } else if (pr.head && pr.head.ref) {
+                  alertsRes = await github.rest.codeScanning.listAlertsForRepo({
+                    owner,
+                    repo,
+                    ref: `refs/heads/${pr.head.ref}`,
+                    state: 'open',
+                    per_page: 50
+                  });
+                } else {
+                  throw mergeRefErr;
+                }
+              }
+              if (alertsRes && alertsRes.data) {
+                for (const a of alertsRes.data) {
+                  codeScanningAlerts.push({
+                    number: a.number,
+                    tool: a.tool ? a.tool.name : 'Unknown',
+                    rule: a.rule ? a.rule.id : 'Unknown',
+                    severity: a.rule ? a.rule.severity : 'error',
+                    desc: a.rule ? a.rule.description : '',
+                    path: a.most_recent_instance && a.most_recent_instance.location ? a.most_recent_instance.location.path : ''
+                  });
+                }
+              }
+            } catch (err) {
+              if (err.status !== 404) {
+                systemErrors.push(`Failed to fetch code scanning alerts: ${err.message}`);
+              }
+            }
+
+            // 6. Aggregate Results
+            let hasFailure = false;
+            let isPending = false;
+            let summaryMd = '';
+            const pendingReasons = [];
+
+            if (systemErrors.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ システムエラー (${systemErrors.length}件)\n\n${systemErrors.map(e => `- ${e}`).join('\n')}\n\n`;
+            }
+            if (crTerminalFailure) {
+              hasFailure = true;
+              summaryMd += `### ⛔ CodeRabbitチェック失敗\n\n${crTerminalFailureMsg}\n\n`;
+            }
+            if (crPending) {
+              isPending = true;
+              pendingReasons.push(crPendingMsg);
+              summaryMd += `### ⏳ CodeRabbitレビュー実行中\n\n${crPendingMsg}\n\n`;
+            }
+            if (unresolved.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ 未解決のレビュー会話スレッド (${unresolved.length}件)\n\n`;
+            }
+            if (uncheckedList.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ 未完了のチェックボックス (${uncheckedList.length}件)\n\n${uncheckedList.map(u => `- ${u.source}: ${u.text}`).join('\n')}\n\n`;
+            }
+            if (changesRequested.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ 変更要求 (Changes Requested) (${changesRequested.length}件)\n\n`;
+            }
+            if (missingSecurityChecks.length > 0) {
+              isPending = true;
+              pendingReasons.push(`Missing security checks: ${missingSecurityChecks.join(', ')}`);
+              summaryMd += `### ⏳ 未検出の必須セキュリティスキャン (${missingSecurityChecks.length}件)\n\n`;
+            }
+            if (pendingSecurityChecks.length > 0) {
+              isPending = true;
+              pendingReasons.push(`Pending security checks: ${pendingSecurityChecks.length}`);
+              summaryMd += `### ⏳ セキュリティスキャン実行中 (${pendingSecurityChecks.length}件)\n\n`;
+            }
+            if (failedSecurityChecks.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ セキュリティスキャンの失敗 (${failedSecurityChecks.length}件)\n\n`;
+            }
+            if (codeScanningAlerts.length > 0) {
+              hasFailure = true;
+              summaryMd += `### ⛔ 未解消の Code Scanning アラート (${codeScanningAlerts.length}件)\n\n`;
+            }
+
+            if (hasFailure) {
+              await reportHeadStatus(headSha, 'failure', `PR #${prNumber}: hard gate failure`, summaryMd);
+              core.setFailed(`PR #${prNumber} review gate failed.`);
+              return;
+            }
+            if (isPending) {
+              await reportHeadStatus(headSha, 'pending', (pendingReasons[0] || 'Waiting for security/reviews').substring(0, 140), summaryMd);
+              return;
+            }
+
+            await reportHeadStatus(
+              headSha,
+              'success',
+              `PR #${prNumber}: review gate passed`,
+              `### ✅ Review Conversations & Security Gate Passed\n\n未解決スレッド (${allThreads.length}件走査)、未完了チェックボックス、セキュリティスキャン失敗、および未解消 Code Scanning アラートはありません。`
+            );

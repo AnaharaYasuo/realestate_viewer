@@ -1,0 +1,141 @@
+name: Viewer Tests
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ production ]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      ci_scripts: ${{ steps.filter.outputs.ci_scripts }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Path Filter
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            app:
+              - 'src/**'
+              - 'app/**'
+              - 'components/**'
+              - 'lib/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'pnpm-lock.yaml'
+              - 'yarn.lock'
+              - 'tsconfig.json'
+              - 'next.config.*'
+              - 'vite.config.*'
+              - 'Dockerfile'
+              - '.github/workflows/test.yml'
+            ci_scripts:
+              - 'scripts/ci/**'
+              - 'tests/ci/**'
+              - '.github/workflows/test.yml'
+
+  ci-unit-tests:
+    name: Test (CI Governance Unit Tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.ci_scripts == 'true' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run CI governance unit tests
+        run: python3 -m unittest discover -s tests/ci -v
+
+  app-tests:
+    name: Test (Frontend Lint, Typecheck, Unit & Build)
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Check package.json existence
+        id: pkg
+        run: |
+          if [ -f package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No package.json found yet. Skipping frontend test suite."
+          fi
+
+      - name: Set up Node.js
+        if: steps.pkg.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        if: steps.pkg.outputs.exists == 'true'
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            corepack enable
+            pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then
+            corepack enable
+            yarn install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Run lint, typecheck, test, and build scripts when defined
+        if: steps.pkg.outputs.exists == 'true'
+        run: |
+          for script in lint typecheck test build; do
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['$script'] ? 0 : 1)"; then
+              echo "=== Running npm run $script ==="
+              npm run "$script"
+            else
+              echo "Script '$script' not defined in package.json; skipping."
+            fi
+          done
+
+  test:
+    name: test
+    needs: [changes, ci-unit-tests, app-tests]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Verify test results
+        env:
+          APP_CHANGED: ${{ needs.changes.outputs.app }}
+          CI_CHANGED: ${{ needs.changes.outputs.ci_scripts }}
+          CI_RESULT: ${{ needs.ci-unit-tests.result }}
+          APP_RESULT: ${{ needs.app-tests.result }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "push" ] && [ "$APP_CHANGED" != "true" ] && [ "$CI_CHANGED" != "true" ]; then
+            echo "Only docs/DESIGN.md files modified. Tests skipped (Passed)."
+            exit 0
+          fi
+          if [ "$CI_CHANGED" = "true" ] || [ "$EVENT_NAME" = "push" ]; then
+            if [ "$CI_RESULT" != "success" ]; then
+              echo "::error::CI governance unit tests failed (result=$CI_RESULT)."
+              exit 1
+            fi
+          fi
+          if [ "$APP_CHANGED" = "true" ]; then
+            if [ "$APP_RESULT" != "success" ]; then
+              echo "::error::Frontend app tests failed (result=$APP_RESULT)."
+              exit 1
+            fi
+          fi
+          echo "All applicable test jobs passed successfully."

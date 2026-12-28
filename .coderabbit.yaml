@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "ja-JP"
+early_access: false
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  # DESIGN.md / docs / Markdown はコードレビュー対象外（書式・文言ノイズ防止）
+  path_filters:
+    - "!DESIGN.md"
+    - "!docs/**"
+    - "!**/*.md"
+    - "!**/node_modules/**"
+    - "!.next/**"
+    - "!dist/**"
+    - "!build/**"
+    - "!coverage/**"
+    - "!.worktrees/**"
+    - "!.github/workflows/**"
+  path_instructions:
+    - path: "src/**"
+      instructions: >
+        EstateScope (DADS v2.18.5 準拠・WCAG 2.2 AA) と 3 種ロール（Guest / Member / Owner）分離を厳守すること。
+        1. Guest/Member の描画・バンドルに Owner 専用 API・試算・管理 UI を混入させないこと。
+        2. トリアージ状態は厳格に 4 状態（未確認 / 検討中 / 値下げ待ち / 見送り）のみとすること。
+        3. フォーカスリング（#000000 + #ffd43d）、44×44px タッチターゲット、数値の tabular-nums、
+           境界コントラスト比 >= 3:1 を壊さないこと。
+    - path: "tests/**"
+      instructions: >
+        Issue 受入基準との対応、ロール権限境界（Guest/Member/Owner）のテスト網羅、
+        存在確認のみの弱いアサーションがないかを優先して指摘すること。
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: false
+    base_branches:
+      - "main"
+    ignore_title_keywords:
+      - "release:"
+      - "[skip review]"
+    ignore_usernames:
+      - "github-actions[bot]"
+
+  tools:
+    ast-grep:
+      enabled: true
+    eslint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    markdownlint:
+      enabled: false
+
+tone_instructions: >
+  日本の不動産投資分析ビューア EstateScope のフロントエンドリポジトリです。
+  DADS v2.18.5 アクセシビリティ不変制約および 3 種ロール（Guest / Member / Owner）の権限分離を尊重し、
+  過剰なスタイルの指摘ではなく、潜在的なバグ、型不整合、権限漏れ、アクセシビリティ違反、
+  パフォーマンス劣化、セキュリティ上の脆弱性を建設的かつ簡潔に指摘してください。
+
+chat:
+  auto_reply: true
