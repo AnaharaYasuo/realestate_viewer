@@ -31,6 +31,12 @@ const ALLOWED_ROUTES: AllowedBackendRoute[] = [
     timeoutMs: 15_000,
     minRole: 'guest',
   },
+  {
+    methods: new Set(['GET']),
+    pattern: /^viewer\/properties\/[0-9]{1,20}\/dcf-breakdown$/,
+    timeoutMs: 15_000,
+    minRole: 'guest',
+  },
   // Member / Owner
   {
     methods: new Set(['GET', 'POST']),
