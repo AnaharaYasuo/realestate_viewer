@@ -1200,7 +1200,7 @@ export default function UrlValuationView({
               </button>
 
               {(() => {
-                if (!isSafeHttpUrl(result.url)) return null;
+                if (!result.url || !isSafeHttpUrl(result.url)) return null;
                 let safeHref: string | null = null;
                 try {
                   const parsed = new URL(result.url);
