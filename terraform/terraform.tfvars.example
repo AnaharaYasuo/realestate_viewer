@@ -5,3 +5,7 @@ environment = "prod"
 allowed_google_emails = [
   "owner@example.com",
 ]
+
+# Required for Cloud Run Native IAP in no-organization GCP projects (pass via TF_VAR_* in CI)
+# iap_oauth_client_id     = "1234567890-xxxx.apps.googleusercontent.com"
+# iap_oauth_client_secret = "GOCSPX-xxxxxxxxxxxx"
