@@ -205,9 +205,12 @@
 ## 12. 査定モデル前提・保有参照マスタ BFF プロキシ接続 (Issue #52)
 
 - **BFF ホワイトリスト接続 (`src/app/api/backend/[...path]/route.ts`)**:
-  - `ALLOWED_ROUTES` に `GET viewer/valuation-model-config`（`minRole: 'owner'`, `timeoutMs: 15_000`）を登録し、`/settings/valuation` からバックエンド `GET /api/viewer/valuation-model-config` へのライブ接続を有効化する。
+  - `ALLOWED_ROUTES` に `GET viewer/valuation-model-config`（`minRole: 'owner'`, `timeoutMs: 15_000`）および `GET viewer/reference-masters/[a-z0-9_]{1,64}`（`minRole: 'owner'`, `timeoutMs: 20_000`）を登録し、`/settings/valuation` からバックエンドへのライブ接続および各マスタ詳細取得を有効化する。
 - **参照マスタ実テーブル名整合 (`src/app/(investor)/settings/valuation/page.tsx`)**:
   - フォールバック定義 `DEFAULT_REFERENCE_MASTERS` の将来推計人口マスタのテーブル名をバックエンド実テーブル `municipal_future_potential` に統一する。
+- **参照マスタ詳細レコード閲覧ドロワー (`src/components/investor/ReferenceMasterDetailDrawer.tsx`, Issue #58)**:
+  - 各マスタカードの「詳細データを見る」ボタンからスライドオーバードロワー（`role="dialog"`, `aria-modal="true"`, `Escape` キー閉じ対応）を開き、キーワード検索・表示件数切替（25/50/100件）・前後ページネーション付きで実データを Dense テーブル表示する。
+  - Google Stitch `16852926640442223814` へ `/settings/valuation`（Desktop `node_5956202451227966212` / Mobile `node_8898559302735146680`）および独立ドロワー専用画面（Desktop `node_18225587426736757939` / Mobile `node_10417378010740088375`）を反映・グリッド整頓し、`design_system/stitch_sync.json` を同期する。
 
 ---
 

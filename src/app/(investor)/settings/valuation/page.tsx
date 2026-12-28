@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Calculator, Cpu, Database, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Calculator, Cpu, Database, Eye, RefreshCw, ShieldCheck } from 'lucide-react';
 import ConceptHint from '@/components/investor/ConceptHint';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
+import ReferenceMasterDetailDrawer from '@/components/investor/ReferenceMasterDetailDrawer';
 
 interface ReferenceMasterItem {
   key: string;
@@ -227,6 +228,7 @@ export default function ValuationModelSettingsPage() {
   const [config, setConfig] = useState<ValuationModelConfig>(DEFAULT_VALUATION_MODEL_CONFIG);
   const [source, setSource] = useState<'live' | 'default'>('default');
   const [loading, setLoading] = useState(false);
+  const [selectedMaster, setSelectedMaster] = useState<ReferenceMasterItem | null>(null);
 
   const loadConfig = async () => {
     setLoading(true);
@@ -622,11 +624,26 @@ export default function ValuationModelSettingsPage() {
                   )}
                 </div>
               </div>
-              <div className="text-[10px] font-mono text-[#666666] truncate">table: {m.table}</div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="text-[10px] font-mono text-[#666666] truncate">table: {m.table}</div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMaster(m)}
+                  className="min-h-[44px] px-3 rounded-lg bg-white hover:bg-[#f0f9ff] border border-[#00428c] text-[#00428c] text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                  <span>詳細データを見る</span>
+                </button>
+              </div>
             </article>
           ))}
         </div>
       </section>
+
+      <ReferenceMasterDetailDrawer
+        master={selectedMaster}
+        onClose={() => setSelectedMaster(null)}
+      />
     </div>
   );
 }
