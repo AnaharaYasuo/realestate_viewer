@@ -1,6 +1,6 @@
 # CI ガバナンス・品質・セキュリティゲート仕様書 (`realestate_viewer`)
 
-本ドキュメントは、`AnaharaYasuo/realestate_viewer` における CI チェック、セキュリティスキャン、レビューゲート、および二段階リリース（`main` → `production`）体制の正本仕様書です。  
+本ドキュメントは、`AnaharaYasuo/realestate_viewer` における CI チェック、セキュリティスキャン、レビューゲート、独立 Terraform 構成（Cloud Run v2 + Native IAP）、および二段階リリース（`master` → `production`）体制の正本仕様書です。  
 バックエンドリポジトリ `AnaharaYasuo/realestate_crawler` と同一の品質・ガバナンス水準を維持しつつ、フロントエンド／デザインシステム運用に最適化しています。
 
 ---
@@ -9,33 +9,49 @@
 
 | ブランチ | 役割 | マージ元制限 | 主な保護ルール |
 | :--- | :--- | :--- | :--- |
-| `main` | 開発統合（デフォルト） | 作業ブランチ（Issue 紐付け必須） | 必須ステータスチェック厳格化 (`strict: true`)、`enforce_admins: true`、未解決会話スレッド 0 件必須、強制プッシュ／削除禁止 |
-| `production` | 本番リリース | **`main` ブランチのみ** | `Verify Source Branch is main` 必須、`enforce_admins: true`、強制プッシュ／削除禁止 |
+| `master` | 開発統合（デフォルト） | 作業ブランチ（Issue 紐付け必須） | 必須ステータスチェック厳格化 (`strict: true`)、`enforce_admins: true`、未解決会話スレッド 0 件必須、強制プッシュ／削除禁止 |
+| `production` | 本番リリース | **`master` ブランチのみ** | `Verify Source Branch is master` 必須、`enforce_admins: true`、強制プッシュ／削除禁止 |
 
-- `main` へのマージ後、`.github/workflows/auto-release-pr.yml` が `main` → `production` の Release PR を自動作成・同期し、Auto-merge を有効化します。
-- `main` 以外のブランチから `production` へ直接作成された PR は `.github/workflows/production-gate.yml` により即座に自動クローズされます。
+- `master` へのマージ後、`.github/workflows/auto-release-pr.yml` が `master` → `production` の Release PR を自動作成・同期し、Auto-merge を有効化します。
+- `master` 以外のブランチから `production` へ直接作成された PR は `.github/workflows/production-gate.yml` により即座に自動クローズされます。
+- ローカル強制として `.agents/hooks.json`（`.agents/scripts/hook_guard.py`）および `.githooks/`（`pre-push`, `post-checkout`, `post-merge`）を配置します。
 
 ---
 
-## 2. CI ワークフロー一覧とパスフィルター設計
+## 2. CI / CD ワークフロー一覧とパスフィルター設計
 
 `DESIGN.md`・`README.md`・`docs/**/*.md` のみのドキュメント／デザイン記述変更では、不要なアプリビルド・テスト・SonarCloud 解析を実行せず高速にスキップ通過させる設計を厳守します。
 
-| ワークフロー | 必須チェック名 | トリガー | `DESIGN.md` / `docs/**` のみの変更時 | 役割 |
-| :--- | :--- | :--- | :--- | :--- |
-| `issue-gate.yml` | `Verify GitHub Issue Association` | PR (`main`) | Issue 紐付け・受入基準のみ高速検証（SDD/TDD 不要） | Issue 先行起票・タイトル `[#N]`・ブランチ名・受入基準・SDD・TDD の 4-Gate 検証 |
-| `test.yml` | `test` | PR (`main`), push (`production`) | **アプリテストをスキップし即座に成功** | `dorny/paths-filter` により `scripts/ci/**` 変更時は CI 単体テスト、アプリコード変更時は `lint`/`typecheck`/`test`/`build` を実行 |
-| `codeql.yml` | `CodeQL Scan (actions)` / `CodeQL Scan (javascript-typescript)` | PR (`main`), 週次 | `actions` のみ軽量実行（JS/TS ファイル未配置時は安全スキップ） | GitHub CodeQL による静的解析・SARIF 登録 |
-| `security-scan.yml` | `Trivy Security Scan (SCA & IaC)` / `Semgrep SAST Scan (TypeScript/React)` | PR (`main`) | Trivy はリポ全体軽量走査、Semgrep は対象コード存在時のみ実行 | 依存脆弱性・設定不備（HIGH/CRITICAL）・OWASP/React SAST 検査 |
-| `sonar.yml` | `SonarCloud Scan` | PR (`main`) | **スキップ通過（解析しない）** | アプリコード変更時かつ `SONAR_TOKEN` 設定時に SonarCloud Quality Gate 検証 |
-| `snyk.yml` | `Snyk Daily Security Scan` | 日次 (09:00 JST) / 手動 | PR 時実行なし | Free プラン月間上限遵守のため日次・手動のみ Snyk OSS + Snyk Code を実行 |
-| `review-gate.yml` | `Verify All Review Conversations Resolved` | PR / レビュー / 対象ワークフロー完了 | 実行（レビュー会話解決＋セキュリティ完了確認） | 未解決会話・未完了チェックボックス・`CHANGES_REQUESTED`・CodeRabbit・セキュリティスキャン・Code Scanning アラートを包括判定 |
-| `production-gate.yml` | `Verify Source Branch is main` | PR (`production`) | — | `production` への直接 PR を拒否・自動クローズ |
-| `auto-release-pr.yml` | `Ensure Production Release PR` | push (`main`) | — | `main` → `production` の Release PR 自動作成・Auto-merge 有効化 |
+| ワークフロー | 必須チェック名 | トリガー | 役割 |
+| :--- | :--- | :--- | :--- |
+| `issue-gate.yml` | `Verify GitHub Issue Association` | PR (`master`) | Issue 先行起票・タイトル `[#N]`・ブランチ名・受入基準・SDD・TDD の 4-Gate 検証 |
+| `test.yml` | `test` | PR (`master`), push (`production`) | `scripts/ci/**`・`tests/ci/**` 変更時は CI 単体テスト、アプリコード変更時は `lint`/`typecheck`/`test`/`build` を実行 |
+| `codeql.yml` | `CodeQL Scan (actions)` / `CodeQL Scan (javascript-typescript)` | PR (`master`), 週次 | GitHub CodeQL による静的解析・SARIF 登録 |
+| `security-scan.yml` | `Trivy Security Scan (SCA & IaC)` / `Semgrep SAST Scan (TypeScript/React)` | PR (`master`) | 依存脆弱性・IaC 設定不備（HIGH/CRITICAL）・OWASP/React SAST 検査 |
+| `sonar.yml` | `SonarCloud Scan` | PR (`master`) | アプリコード変更時かつ `SONAR_TOKEN` 設定時に SonarCloud Quality Gate 検証 |
+| `sonar-qg-ops.yml` | — | 手動 (`workflow_dispatch`) | SonarCloud Quality Gate (`AnaharaYasuo_realestate_viewer`) の運用メンテナンス |
+| `snyk.yml` | `Snyk Daily Security Scan` | 日次 (09:00 JST) / 手動 | Snyk OSS + Snyk Code スキャン（`SNYK_TOKEN` 未設定時は安全スキップ） |
+| `dependabot-automerge.yml` | — | PR (`dependabot[bot]`) | patch / minor 更新の Auto-merge 有効化 |
+| `review-gate.yml` | `Verify All Review Conversations Resolved` | PR / レビュー / 対象ワークフロー完了 | 未解決会話・チェックボックス・CodeRabbit・セキュリティスキャン・Code Scanning アラートを包括判定 |
+| `terraform-plan.yml` | `Terraform Validate & Plan` | PR (`master`, `production`, `terraform/**`) | `terraform fmt -check` / `terraform validate`（常時実行）および GCP WIF 設定時の `terraform plan` |
+| `prowler-gcp-audit.yml` | `Prowler GCP Audit` | 週次 (月曜 09:00 JST) / 手動 | GCP Cloud Run / IAM セキュリティ監査（GCP Secrets 未設定時は安全スキップ） |
+| `production-gate.yml` | `Verify Source Branch is master` | PR (`production`) | `production` への直接 PR を拒否・自動クローズ |
+| `auto-release-pr.yml` | `Ensure Production Release PR` | push (`master`) | `master` → `production` の Release PR 自動作成・Auto-merge 有効化 |
+| `deploy-production.yml` | — | push (`production`) / 手動 | Trivy IaC スキャン → Docker Build & Artifact Registry Push → `terraform apply` → Cloud Run (`realestate-web-prod`) 更新 |
 
 ---
 
-## 3. 4-Gate ガバナンス規約 (`scripts/ci/ci_governance_gate.py`)
+## 3. 本番 GCP インフラ構成（案 2: 独立 Terraform State）
+
+- **ディレクトリ**: `terraform/`（GCS backend: `sumifu-terraform-state` / prefix: `realestate-viewer/prod`）
+- **実行基盤**: Cloud Run v2 (`realestate-web-prod`, `asia-northeast1`, `min=0 / max=2`, `1 vCPU / 512Mi`, `cpu_idle=true`)
+- **認証**: Cloud Run Native IAP (`iap_enabled = true`) + `allowed_google_emails` に対する `roles/iap.httpsResourceAccessor`
+- **共有リソース参照 (`data` ブロック)**: `realestate_crawler` が管理する `realestate-crawler-prod` (Artifact Registry)、`realestate-api-prod` (Cloud Run)、`viewer-api-invoker-prod` (SA)、`realestate-estimation-api-key-prod` (Secret Manager) を読み取り専用参照。
+- **Drift 防止**: `viewer_web_service` に `lifecycle { ignore_changes = [template[0].containers[0].image] }` を設定し、`deploy-production.yml` からの `:<sha>` 更新と競合しない設計とする。
+
+---
+
+## 4. 4-Gate ガバナンス規約 (`scripts/ci/ci_governance_gate.py`)
 
 - **Gate A (Issue-Driven)**: PR 本文に `Closes/Fixes/Resolves #<N>`、タイトル先頭に `[#<N>] `、ブランチ名に `<N>` トークン、OPEN な Issue であり `issue.created_at <= pr.created_at` であること（`dependabot[bot]` は免除）。
 - **Gate B (受入基準完了)**: 紐付け Issue に 1 件以上の受入基準チェックボックスがあり未完了 0 件、PR 本文のチェックリストも未完了 0 件であること。
@@ -44,10 +60,11 @@
 
 ---
 
-## 4. 外部連携シークレット・ツール設定
+## 5. 外部連携シークレット・ツール設定
 
-以下の任意シークレット／GitHub App を有効化すると、すべての外部品質ゲートが完全自動で稼働します（未設定時は CI をブロックせず安全にスキップします）。
+以下のシークレットを設定すると、外部品質ゲートおよび GCP 本番デプロイが完全自動で稼働します（未設定時は CI をブロックせず安全にスキップします）。
 
-1. **SonarCloud**: GitHub Secret `SONAR_TOKEN` を設定し、SonarCloud 側でプロジェクト `AnaharaYasuo_realestate_viewer`（組織 `anaharayasuo`）を紐付け。
-2. **Snyk**: GitHub Secret `SNYK_TOKEN` を設定（日次・手動スキャンで自動利用）。
-3. **CodeRabbit**: GitHub App の対象リポジトリに `AnaharaYasuo/realestate_viewer` を追加（`.coderabbit.yaml` で `DESIGN.md` と `docs/**` を自動除外済み）。
+1. **GCP WIF / Project**: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `GCP_PROJECT_ID` (既定: `sumifu`)
+2. **SonarCloud**: `SONAR_TOKEN`（プロジェクト `AnaharaYasuo_realestate_viewer` / 組織 `anaharayasuo`）
+3. **Snyk**: `SNYK_TOKEN`
+4. **CodeRabbit**: GitHub App の対象リポジトリに `AnaharaYasuo/realestate_viewer` を追加

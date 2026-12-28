@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   check-pr-source:
-    name: Verify Source Branch is main
+    name: Verify Source Branch is master
     runs-on: ubuntu-latest
     steps:
-      - name: Verify that PR source is main
+      - name: Verify that PR source is master
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
@@ -24,11 +24,11 @@ jobs:
         run: |
           echo "Target branch (base): $BASE_REF"
           echo "Source branch (head): $HEAD_REF"
-          if [ "$HEAD_REF" != "main" ] || [ "$HEAD_REPO" != "$TARGET_REPO" ]; then
-            echo "::error::Only pull requests from this repository's 'main' branch are allowed into 'production'. (Attempted from: ${HEAD_REPO}:${HEAD_REF})"
+          if [ "$HEAD_REF" != "master" ] || [ "$HEAD_REPO" != "$TARGET_REPO" ]; then
+            echo "::error::Only pull requests from this repository's 'master' branch are allowed into 'production'. (Attempted from: ${HEAD_REPO}:${HEAD_REF})"
             exit 1
           fi
-          echo "Source branch is main. Verification passed."
+          echo "Source branch is master. Verification passed."
 
       - name: Comment and close invalid PR
         if: failure()
@@ -39,7 +39,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.payload.pull_request.number,
-              body: '⛔ **マージ不可**: `production` への Pull Request は `main` ブランチからのみ許可されています。\nブランチ `' + context.payload.pull_request.head.ref + '` からの直接 PR は受け付けられません。\n作業ブランチをまず `main` へマージした後、`main` から `production` への PR を作成してください。'
+              body: '⛔ **マージ不可**: `production` への Pull Request は `master` ブランチからのみ許可されています。\nブランチ `' + context.payload.pull_request.head.ref + '` からの直接 PR は受け付けられません。\n作業ブランチをまず `master` へマージした後、`master` から `production` への PR を作成してください。'
             });
             await github.rest.pulls.update({
               owner: context.repo.owner,
