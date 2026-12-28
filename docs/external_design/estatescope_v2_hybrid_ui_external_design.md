@@ -153,8 +153,8 @@
 - **参照カウント方式トラッカー（`src/lib/api/loadingTracker.ts`）**:
   - `beginBlockingLoad(label)` / `withBlockingLoad(label, task)` / `useBlockingLoadingState()` により、複数の非同期 API 通信が並列実行されても全リクエスト完了（エラー終了含む）までローディング状態を維持し、確実に解除する。
 - **操作ブロックと DADS v2.18.5 アクセシビリティ要件（`src/components/GlobalLoadingOverlay.tsx`, `src/components/investor/InvestorShell.tsx`）**:
-  - ローディング中はルートレイアウトに常設した全画面オーバーレイ（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`）を表示し、高コントラスト枠線（`#00428c` 2px）・ローディングスピナーアイコン・状態テキスト＋操作不可案内を併記する。
-  - `InvestorShell` のメインコンテナへ HTML 標準 `inert` 属性および `aria-busy` を付与し、さらにアクティブフォーカス解除とキー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作をすべてブロックする。
+  - **0ms 即時操作ロック**: ローディング開始と同時に `InvestorShell` へ HTML 標準 `inert` / `aria-busy` を付与し、さらに透明ポインター吸収層（`global-loading-lock`）・アクティブフォーカス解除・キー入力抑止（ブラウザリロード等の修飾キーを除く）により、クリック・タップ・キーボード操作を即座にブロックする。
+  - **500ms 表示ディレイ ＆ 350ms 最小表示時間（Issue #48）**: 短時間通信（`500ms` 未満）でのチラつきを防止するため、視覚的な暗転オーバーレイ・スピナーカード（`z-[100]`、`role="status"`、`aria-live="polite"`、`aria-busy="true"`、高コントラスト枠線 `#00428c` 2px）は `LOADING_SHOW_DELAY_MS = 500` を超えた場合のみ表示する。いったん表示を開始した場合は境界時間でのフラッシュを防ぐため `LOADING_MIN_VISIBLE_MS = 350` 以上表示してから解除する。
   - `@media (prefers-reduced-motion: no-preference)` によるオプトイン回転と `@media (forced-colors: active)` 枠線維持に準拠する。
 - **適用範囲**:
   - `EstateScopeApiClient` 全非同期 API 通信（物件フィード・件数集計・税務スキーマ・税務試算・AI ブリーフ・URL/手動査定・ピックアップフィルタ取得/保存）
