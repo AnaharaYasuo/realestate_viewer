@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import AuthModal from '@/components/investor/AuthModal';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
+import { useBlockingLoadingState } from '@/lib/api/loadingTracker';
 import type { OfficialChannelId, TriageStatus } from '@/types/estatescope';
 
 const OFFICIAL_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
@@ -90,11 +91,12 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
     dismissUndoToast,
   } = useInvestorApp();
 
+  const { active: isApiLoading } = useBlockingLoadingState();
+  const isBusy = checkingSession || isApiLoading;
+
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-[#f2f2f2] flex items-center justify-center text-[14px] text-[#4d4d4d]">
-        認証状態を確認しています...
-      </div>
+      <div className="min-h-screen bg-[#f2f2f2]" aria-busy="true" />
     );
   }
 
@@ -134,7 +136,11 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
     : { label: 'GUEST', cls: 'bg-[#e6e6e6] text-[#1a1a1a] border border-[#949494]' };
 
   return (
-    <div className="min-h-screen bg-[#f2f2f2] text-[#1a1a1a] flex">
+    <div
+      className="min-h-screen bg-[#f2f2f2] text-[#1a1a1a] flex"
+      inert={isBusy || undefined}
+      aria-busy={isBusy || undefined}
+    >
       {/* Desktop 240px Hybrid Sidebar (DADS v2.18.5 — >= 3:1 border #7f7f7f, >= 44px targets) */}
       <aside
         aria-label="メインナビゲーション"

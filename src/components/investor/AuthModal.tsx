@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { RefreshCw, ShieldCheck, UserCheck, X } from 'lucide-react';
 import type { UserSession } from '@/types/realestate';
 import type { AuthConfig } from '@/components/AuthGate';
+import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
 interface AuthModalProps {
   open: boolean;
@@ -34,18 +35,20 @@ export default function AuthModal({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/session', { cache: 'no-store' });
-      const data = (await res.json()) as {
-        authenticated?: boolean;
-        token?: string;
-        user?: UserSession;
-        error?: string;
-      };
-      if (res.ok && data.authenticated && data.token && data.user) {
-        onAuthenticated(data.token, data.user);
-        return;
-      }
-      setError(`＊${data.error || 'Google Cloud IAP 認証を確認できませんでした。ページを再読み込みしてください。'}`);
+      await withBlockingLoad('Google Cloud IAP 認証を確認中...', async () => {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          token?: string;
+          user?: UserSession;
+          error?: string;
+        };
+        if (res.ok && data.authenticated && data.token && data.user) {
+          onAuthenticated(data.token, data.user);
+          return;
+        }
+        setError(`＊${data.error || 'Google Cloud IAP 認証を確認できませんでした。ページを再読み込みしてください。'}`);
+      });
     } catch {
       setError('＊認証サーバーとの通信に失敗しました。');
     } finally {
@@ -57,21 +60,23 @@ export default function AuthModal({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/preview-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      await withBlockingLoad('ログイン認証を処理中...', async () => {
+        const res = await fetch('/api/auth/preview-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          token?: string;
+          user?: UserSession;
+          error?: string;
+        };
+        if (!res.ok || !data.token || !data.user) {
+          setError(`＊${data.error || '認証に失敗しました。'}`);
+          return;
+        }
+        onAuthenticated(data.token, data.user);
       });
-      const data = (await res.json()) as {
-        token?: string;
-        user?: UserSession;
-        error?: string;
-      };
-      if (!res.ok || !data.token || !data.user) {
-        setError(`＊${data.error || '認証に失敗しました。'}`);
-        return;
-      }
-      onAuthenticated(data.token, data.user);
     } catch {
       setError('＊認証サーバーとの通信に失敗しました。');
     } finally {
