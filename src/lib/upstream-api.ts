@@ -405,7 +405,7 @@ export async function fetchPropertiesFromUpstream(params: {
     const normalizedItems = Array.isArray(body.items)
       ? body.items
           .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-          .map((item) => normalizeUpstreamProperty(item))
+          .map((item, idx) => normalizeUpstreamProperty(item, idx))
       : [];
     return {
       items: normalizedItems,
