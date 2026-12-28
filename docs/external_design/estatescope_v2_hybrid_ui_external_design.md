@@ -101,7 +101,18 @@
 
 ---
 
-## 6. Slack 日次割安ピックアップ統合仕様 (Issue #23)
+## 6. 本番 Cloud Run IAP 認証・ログインモーダル仕様 (Issue #24)
+
+- **IAP JWT 公開鍵検証 (`src/lib/auth-server.ts`)**:
+  - `IAP_ENABLED=true` 稼働時は `X-Goog-IAP-JWT-Assertion` を `OAuth2Client.verifySignedJwtWithCertsAsync` で暗号学的に検証する（署名なしヘッダーへのフォールバック禁止）。
+  - 公開鍵は `https://www.gstatic.com/iap/verify/public_key`（`Record<kid, pem>` マップ形式）を取得して渡すこと（`public_key-jwk` の `{ keys: [...] }` ラッパーは `certs[kid]` 参照に失敗するため使用禁止）。
+  - `iss` は `https://cloud.google.com/iap`、`aud` は `IAP_AUDIENCE`（`/projects/<PROJECT_NUMBER>/locations/<REGION>/services/realestate-web-<ENV>`）を厳密照合し、失敗理由は `console.error` に記録する。
+- **本番ログインモーダル (`src/components/investor/AuthModal.tsx`)**:
+  - `previewLoginEnabled === false` の本番環境では `/api/auth/preview-login` 送信フォームを非表示とし、Google Cloud IAP 自動認証の案内・`iapError` 表示・`GET /api/auth/session` の再確認ボタン（`IAP 認証を再確認`）を提供する。
+
+---
+
+## 7. Slack 日次割安ピックアップ統合仕様 (Issue #23)
 
 - **デザイン正本（Google Stitch `16852926640442223814` 追加ノード）**:
   - `09_Desktop_日次割安ピックアップ_Slack連携案 (/triage)` (`node_16153036905146026828`)
@@ -116,4 +127,5 @@
 - **3 ロール公開境界**:
   - **Guest / Member**: 日次割安ピックアップ一覧・配信日別グルーピング・AI 評価・AI 多面鑑定レポートを閲覧可能。
   - **Owner 限定**: 元祖・狼旅団 団長の辛口実戦目利き（カード 1 行抜粋および詳細カード）、3 択ワンクリック仕分け、30:35:35 税務・融資診断、比較・決裁ボード送付。
+
 
