@@ -3,7 +3,7 @@ name: "CodeQL Analysis"
 on:
   pull_request:
     branches:
-      - main
+      - master
     types: [opened, synchronize, reopened]
   schedule:
     - cron: '0 18 * * 0'

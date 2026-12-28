@@ -1,0 +1,17 @@
+version: '3'
+
+tasks:
+  setup:
+    desc: Install deps and enable git hooks
+    cmds:
+      - npm install
+      - git config core.hooksPath .githooks
+  dev:
+    cmds: [npm run dev]
+  build:
+    cmds: [npm run build]
+  lint:
+    cmds: [npm run lint]
+  test:ci:
+    desc: CI governance gate tests
+    cmds: [python -m pytest tests/ci]

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Reject push of branches without issue number: <type>-<issue>-<slug>
+zero="0000000000000000000000000000000000000000"
+while read local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  b="${remote_ref#refs/heads/}"
+  case "$b" in main|production) continue ;; esac
+  if ! echo "$b" | grep -Eq '^(feat|fix|chore|docs|refactor|test|perf|ci)-[0-9]+-[a-z0-9-]+$'; then
+    echo "ERROR: branch '$b' must match <type>-<issue_num>-<slug> (Issue first)." >&2
+    exit 1
+  fi
+done
+exit 0
