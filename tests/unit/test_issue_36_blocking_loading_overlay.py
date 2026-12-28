@@ -26,6 +26,9 @@ class TestBlockingLoadingOverlay(unittest.TestCase):
         self.assertIn("Loader2", src)
         self.assertIn("処理が完了するまで操作できません", src)
         self.assertIn("Readonly<GlobalLoadingOverlayProps>", src)
+        self.assertIn("export const LOADING_SHOW_DELAY_MS = 500;", src)
+        self.assertIn("export const LOADING_MIN_VISIBLE_MS = 350;", src)
+        self.assertIn('data-testid="global-loading-lock"', src)
 
     def test_root_layout_and_shell_wire_overlay_and_inert(self) -> None:
         layout_src = (ROOT / "src" / "app" / "layout.tsx").read_text(encoding="utf-8")
