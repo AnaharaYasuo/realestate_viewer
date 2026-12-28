@@ -63,6 +63,7 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
     isGuest,
     isOwner,
     checkingSession,
+    iapError,
     authModalOpen,
     authModalReason,
     openAuthModal,
@@ -594,6 +595,7 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
       <AuthModal
         open={authModalOpen}
         reason={authModalReason}
+        iapError={iapError}
         initialConfig={initialAuthConfig}
         onClose={closeAuthModal}
         onAuthenticated={handleAuthenticated}
