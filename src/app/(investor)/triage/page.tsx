@@ -93,12 +93,19 @@ function formatDailySectionLabel(dateKey: string): { label: string; isToday: boo
 }
 
 function splitAiBulletLines(raw: string | undefined): string[] {
-  if (!raw || !raw.trim()) return [];
-  return raw
+  const trimmed = raw?.trim();
+  if (!trimmed) return [];
+  return trimmed
     .split(/\r?\n/)
-    .map((line) => line.replace(/^[\s・•\-*●⭕️⚠️]+/, '').trim())
+    .map((line) => line.replace(/^(?:[\s・•\-*●]|⭕️|⚠️)+/u, '').trim())
     .filter(Boolean)
     .slice(0, 5);
+}
+
+function getRatingBadgeClass(rating: string): string {
+  if (rating === 'S' || rating === 'AAA') return 'bg-[#5109ad] text-white';
+  if (rating === 'AA' || rating === 'A') return 'bg-[#00428c] text-white';
+  return 'bg-[#e6e6e6] text-[#1a1a1a] border border-[#949494]';
 }
 
 function buildFactualHeadline(item: ViewerPropertyItem): string {
@@ -113,6 +120,41 @@ function buildFactualHeadline(item: ViewerPropertyItem): string {
     return `${loc}・${cleanName}${unitsPart}`;
   }
   return `${loc}・${agePart}${structPart}${catLabel}${unitsPart}`;
+}
+
+function buildFallbackStrengths(item: ViewerPropertyItem): string[] {
+  const strengths: string[] = [];
+  if ((item.evaluation.p10DiscountPct ?? 0) >= 5) {
+    strengths.push(
+      `P10保守理論価格より ${item.evaluation.p10DiscountPct?.toFixed(1)}% 割安水準`
+    );
+  }
+  if ((item.grossYieldPct ?? 0) >= 8.0) {
+    strengths.push(`表面利回り ${item.grossYieldPct?.toFixed(1)}% の高インカム帯`);
+  }
+  if (item.walkMin !== null && item.walkMin <= 10) {
+    strengths.push(`${item.stationName || '最寄駅'} 徒歩${item.walkMin}分の好立地`);
+  }
+  if ((item.evaluation.sekisanRatioPct ?? 0) >= 80) {
+    strengths.push(`積算評価比率 ${item.evaluation.sekisanRatioPct?.toFixed(0)}% で担保力良好`);
+  }
+  if (strengths.length === 0) {
+    strengths.push('相場レンジ内での売出価格・周辺賃貸需要エリア');
+  }
+  return strengths.slice(0, 3);
+}
+
+function buildFallbackCautions(item: ViewerPropertyItem): string[] {
+  const cautions: string[] = [];
+  if (item.riskFlags.isUnbuildable) cautions.push('再建築不可・接道要件の事前確認が必要');
+  if (item.riskFlags.isLeasehold) cautions.push('借地権のため地代・更新条件の確認が必要');
+  if (item.riskFlags.retainingWallRisk !== 'none') cautions.push('擁壁・がけ地の安全性確認が必要');
+  if ((item.ageYears ?? 0) >= 25) cautions.push(`築${item.ageYears}年のため修繕履歴・設備更新費を確認`);
+  if (item.walkMin !== null && item.walkMin > 15) cautions.push(`駅徒歩${item.walkMin}分で賃貸需要の精査が必要`);
+  if (cautions.length === 0) {
+    cautions.push('レントロールと直近の修繕積立・運営経費の実額確認を推奨');
+  }
+  return cautions.slice(0, 3);
 }
 
 function getStrengthsAndCautions(item: ViewerPropertyItem): {
@@ -132,38 +174,11 @@ function getStrengthsAndCautions(item: ViewerPropertyItem): {
       fromAiReport: true,
     };
   }
-
-  const strengths: string[] = [];
-  const cautions: string[] = [];
-
-  if ((item.evaluation.p10DiscountPct ?? 0) >= 5) {
-    strengths.push(
-      `P10保守理論価格より ${item.evaluation.p10DiscountPct?.toFixed(1)}% 割安水準`
-    );
-  }
-  if ((item.grossYieldPct ?? 0) >= 8.0) {
-    strengths.push(`表面利回り ${item.grossYieldPct?.toFixed(1)}% の高インカム帯`);
-  }
-  if (item.walkMin !== null && item.walkMin <= 10) {
-    strengths.push(`${item.stationName || '最寄駅'} 徒歩${item.walkMin}分の好立地`);
-  }
-  if ((item.evaluation.sekisanRatioPct ?? 0) >= 80) {
-    strengths.push(`積算評価比率 ${item.evaluation.sekisanRatioPct?.toFixed(0)}% で担保力良好`);
-  }
-  if (strengths.length === 0) {
-    strengths.push('相場レンジ内での売出価格・周辺賃貸需要エリア');
-  }
-
-  if (item.riskFlags.isUnbuildable) cautions.push('再建築不可・接道要件の事前確認が必要');
-  if (item.riskFlags.isLeasehold) cautions.push('借地権のため地代・更新条件の確認が必要');
-  if (item.riskFlags.retainingWallRisk !== 'none') cautions.push('擁壁・がけ地の安全性確認が必要');
-  if ((item.ageYears ?? 0) >= 25) cautions.push(`築${item.ageYears}年のため修繕履歴・設備更新費を確認`);
-  if (item.walkMin !== null && item.walkMin > 15) cautions.push(`駅徒歩${item.walkMin}分で賃貸需要の精査が必要`);
-  if (cautions.length === 0) {
-    cautions.push('レントロールと直近の修繕積立・運営経費の実額確認を推奨');
-  }
-
-  return { strengths: strengths.slice(0, 3), cautions: cautions.slice(0, 3), fromAiReport: false };
+  return {
+    strengths: buildFallbackStrengths(item),
+    cautions: buildFallbackCautions(item),
+    fromAiReport: false,
+  };
 }
 
 function getSafeExternalHref(url: string): string | null {
@@ -554,13 +569,7 @@ function HybridDailyFeedContent() {
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {!item.isAnomaly && item.isDailyPick && rating && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
-                            rating === 'S' || rating === 'AAA'
-                              ? 'bg-[#5109ad] text-white'
-                              : rating === 'AA' || rating === 'A'
-                              ? 'bg-[#00428c] text-white'
-                              : 'bg-[#e6e6e6] text-[#1a1a1a] border border-[#949494]'
-                          }`}
+                          className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${getRatingBadgeClass(rating)}`}
                         >
                           AI評価 {rating}
                         </span>
@@ -777,22 +786,91 @@ function HybridDailyFeedContent() {
     );
   };
 
+  const renderMultiFacetedReport = (report: ViewerPropertyItem['aiReport']) => {
+    if (!report) return null;
+    const hasGeo = Boolean(
+      report.areaEvaluation || report.stationEvaluation || report.hazardEvaluation
+    );
+    const hasSpec = Boolean(
+      report.propertySpecEvaluation || report.mansionMarketEvaluation || report.summary
+    );
+    if (!hasGeo && !hasSpec && !report.highestAndBestUse) return null;
+
+    return (
+      <section className="rounded-lg border border-[#7f7f7f] bg-white overflow-hidden">
+        <div className="px-3 py-2 bg-[#f2f2f2] border-b border-[#949494] flex items-center justify-between gap-2">
+          <span className="text-[13px] font-bold text-[#1a1a1a]">
+            プロフェッショナル多面鑑定レポート
+          </span>
+          <span className="text-[11px] font-bold text-[#4d4d4d]">Slack配信と同期</span>
+        </div>
+
+        {hasGeo && (
+          <details open className="border-b border-[#949494]">
+            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span>1. 地域・駅力・ハザード評価</span>
+              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            </summary>
+            <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
+              {report.areaEvaluation && (
+                <p>
+                  <strong className="text-[#4d4d4d]">地域・需給:</strong> {report.areaEvaluation}
+                </p>
+              )}
+              {report.stationEvaluation && (
+                <p>
+                  <strong className="text-[#4d4d4d]">駅力・交通:</strong> {report.stationEvaluation}
+                </p>
+              )}
+              {report.hazardEvaluation && (
+                <p>
+                  <strong className="text-[#4d4d4d]">防災・地盤:</strong> {report.hazardEvaluation}
+                </p>
+              )}
+            </div>
+          </details>
+        )}
+
+        {hasSpec && (
+          <details className="border-b border-[#949494]">
+            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span>2. 物件スペック・価格歪み / 相場分析</span>
+              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            </summary>
+            <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
+              {report.propertySpecEvaluation && <p>{report.propertySpecEvaluation}</p>}
+              {report.mansionMarketEvaluation && (
+                <p>
+                  <strong className="text-[#4d4d4d]">過去取引相場:</strong>{' '}
+                  {report.mansionMarketEvaluation}
+                </p>
+              )}
+              {!report.propertySpecEvaluation && report.summary && <p>{report.summary}</p>}
+            </div>
+          </details>
+        )}
+
+        {report.highestAndBestUse && (
+          <details>
+            <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
+              <span>3. 最有効使用・出口戦略</span>
+              <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
+            </summary>
+            <div className="px-3 pb-3 text-[13px] text-[#1a1a1a] leading-relaxed">
+              {report.highestAndBestUse}
+            </div>
+          </details>
+        )}
+      </section>
+    );
+  };
+
   const renderDetailContent = (item: ViewerPropertyItem) => {
     const { strengths, cautions, fromAiReport } = getStrengthsAndCautions(item);
     const safeHref = getSafeExternalHref(item.pageUrl);
     const fav = isFavorite(item.id);
     const clusterCount = portalClusterCountMap.get(item.id) ?? 1;
     const report = item.aiReport;
-    const hasMultiFacetedReport = Boolean(
-      report &&
-        (report.areaEvaluation ||
-          report.stationEvaluation ||
-          report.hazardEvaluation ||
-          report.propertySpecEvaluation ||
-          report.mansionMarketEvaluation ||
-          report.highestAndBestUse ||
-          report.summary)
-    );
     const notifiedLabel = formatJstTime(item.slackNotifiedAt);
 
     return (
@@ -803,12 +881,7 @@ function HybridDailyFeedContent() {
             <div className="flex items-center gap-1.5 flex-wrap">
               {item.evaluation.investmentRating && (
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${
-                    item.evaluation.investmentRating === 'S' ||
-                    item.evaluation.investmentRating === 'AAA'
-                      ? 'bg-[#5109ad] text-white'
-                      : 'bg-[#00428c] text-white'
-                  }`}
+                  className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${getRatingBadgeClass(item.evaluation.investmentRating)}`}
                 >
                   AI評価 {item.evaluation.investmentRating}
                 </span>
@@ -936,77 +1009,7 @@ function HybridDailyFeedContent() {
         </div>
 
         {/* AI Multi-Faceted Professional Report Accordion (Public / Member / Owner visible) */}
-        {hasMultiFacetedReport && report && (
-          <section className="rounded-lg border border-[#7f7f7f] bg-white overflow-hidden">
-            <div className="px-3 py-2 bg-[#f2f2f2] border-b border-[#949494] flex items-center justify-between gap-2">
-              <span className="text-[13px] font-bold text-[#1a1a1a]">
-                プロフェッショナル多面鑑定レポート
-              </span>
-              <span className="text-[11px] font-bold text-[#4d4d4d]">Slack配信と同期</span>
-            </div>
-
-            {(report.areaEvaluation || report.stationEvaluation || report.hazardEvaluation) && (
-              <details open className="border-b border-[#949494]">
-                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-                  <span>1. 地域・駅力・ハザード評価</span>
-                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
-                </summary>
-                <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
-                  {report.areaEvaluation && (
-                    <p>
-                      <strong className="text-[#4d4d4d]">地域・需給:</strong> {report.areaEvaluation}
-                    </p>
-                  )}
-                  {report.stationEvaluation && (
-                    <p>
-                      <strong className="text-[#4d4d4d]">駅力・交通:</strong>{' '}
-                      {report.stationEvaluation}
-                    </p>
-                  )}
-                  {report.hazardEvaluation && (
-                    <p>
-                      <strong className="text-[#4d4d4d]">防災・地盤:</strong>{' '}
-                      {report.hazardEvaluation}
-                    </p>
-                  )}
-                </div>
-              </details>
-            )}
-
-            {(report.propertySpecEvaluation ||
-              report.mansionMarketEvaluation ||
-              report.summary) && (
-              <details className="border-b border-[#949494]">
-                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-                  <span>2. 物件スペック・価格歪み / 相場分析</span>
-                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
-                </summary>
-                <div className="px-3 pb-3 space-y-1.5 text-[13px] text-[#1a1a1a] leading-relaxed">
-                  {report.propertySpecEvaluation && <p>{report.propertySpecEvaluation}</p>}
-                  {report.mansionMarketEvaluation && (
-                    <p>
-                      <strong className="text-[#4d4d4d]">過去取引相場:</strong>{' '}
-                      {report.mansionMarketEvaluation}
-                    </p>
-                  )}
-                  {!report.propertySpecEvaluation && report.summary && <p>{report.summary}</p>}
-                </div>
-              </details>
-            )}
-
-            {report.highestAndBestUse && (
-              <details>
-                <summary className="min-h-[44px] px-3 flex items-center justify-between text-[13px] font-bold text-[#1a1a1a] cursor-pointer hover:bg-[#f2f2f2]/60">
-                  <span>3. 最有効使用・出口戦略</span>
-                  <ChevronDown className="w-4 h-4 text-[#4d4d4d] shrink-0" />
-                </summary>
-                <div className="px-3 pb-3 text-[13px] text-[#1a1a1a] leading-relaxed">
-                  {report.highestAndBestUse}
-                </div>
-              </details>
-            )}
-          </section>
-        )}
+        {renderMultiFacetedReport(report)}
 
         {/* Spec Table (DADS Dense) */}
         <table className="es-table-dense border border-[#949494] bg-white">
@@ -1096,6 +1099,63 @@ function HybridDailyFeedContent() {
     );
   };
 
+  let briefingTitle = '本日の市況ブリーフィング';
+  if (isDailyPicksView) {
+    briefingTitle = '本日の日次割安ピックアップ';
+  } else if (isOwner) {
+    briefingTitle = '本日のオーナー朝ブリーフィング';
+  }
+
+  const renderFeedBody = () => {
+    if (loadingFeed && items.length === 0) {
+      return (
+        <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center text-[14px] text-[#4d4d4d]">
+          本日の日次割安ピックアップを読み込んでいます...
+        </div>
+      );
+    }
+    if (filteredItems.length === 0) {
+      return (
+        <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center space-y-3">
+          <p className="text-[15px] font-bold text-[#1a1a1a]">
+            {isDailyPicksView
+              ? '現在の条件に一致する日次割安ピックアップ物件がありません'
+              : '現在の条件に一致する物件がありません'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setPrefFilter('all');
+              setCategoryFilter('all');
+              setActiveChannel({ type: 'official', id: 'all' });
+              setOwnerInboxBox(null);
+              setPublicTab('all');
+              setOwnerTab('unreviewed');
+            }}
+            className="min-h-[44px] px-4 rounded-lg bg-[#00428c] text-white text-[14px] font-bold cursor-pointer"
+          >
+            すべての公開物件を表示
+          </button>
+        </div>
+      );
+    }
+    if (isDailyPicksView) {
+      return (
+        <div className="space-y-4">
+          {dailyPickSections.map((sec) => (
+            <div key={sec.key}>{renderFeedSection(sec.label, sec.items, sec.isToday)}</div>
+          ))}
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-4">
+        {renderFeedSection('今日・直近の新着', todayItems, true)}
+        {renderFeedSection('昨日以前の掲載物件', earlierItems)}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-3">
       {/* Mobile Horizontal Scrollable Channel Chips (Screens 03 & 04) */}
@@ -1157,11 +1217,7 @@ function HybridDailyFeedContent() {
               className={`w-4 h-4 shrink-0 ${isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'}`}
             />
             <span className="text-[15px] font-bold text-[#1a1a1a] truncate">
-              {isDailyPicksView
-                ? '本日の日次割安ピックアップ'
-                : isOwner
-                ? '本日のオーナー朝ブリーフィング'
-                : '本日の市況ブリーフィング'}
+              {briefingTitle}
             </span>
             {latestSlackSyncLabel && (
               <span
@@ -1421,46 +1477,7 @@ function HybridDailyFeedContent() {
           </div>
 
           {/* Feed Body */}
-          {loadingFeed && items.length === 0 ? (
-            <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center text-[14px] text-[#4d4d4d]">
-              本日の日次割安ピックアップを読み込んでいます...
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="bg-white border border-[#7f7f7f] rounded-lg p-8 text-center space-y-3">
-              <p className="text-[15px] font-bold text-[#1a1a1a]">
-                {isDailyPicksView
-                  ? '現在の条件に一致する日次割安ピックアップ物件がありません'
-                  : '現在の条件に一致する物件がありません'}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setPrefFilter('all');
-                  setCategoryFilter('all');
-                  setActiveChannel({ type: 'official', id: 'all' });
-                  setOwnerInboxBox(null);
-                  setPublicTab('all');
-                  setOwnerTab('unreviewed');
-                }}
-                className="min-h-[44px] px-4 rounded-lg bg-[#00428c] text-white text-[14px] font-bold cursor-pointer"
-              >
-                すべての公開物件を表示
-              </button>
-            </div>
-          ) : isDailyPicksView ? (
-            <div className="space-y-4">
-              {dailyPickSections.map((sec) => (
-                <div key={sec.key}>
-                  {renderFeedSection(sec.label, sec.items, sec.isToday)}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {renderFeedSection('今日・直近の新着', todayItems, true)}
-              {renderFeedSection('昨日以前の掲載物件', earlierItems)}
-            </div>
-          )}
+          {renderFeedBody()}
         </div>
 
         {/* DESKTOP FIXED 420px RIGHT DETAIL PANE (Always synced — Screens 01 & 02) */}

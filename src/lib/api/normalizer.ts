@@ -253,6 +253,28 @@ export function normalizeViewerProperty(
 
   const numericId = toNum(raw.id) ?? 100_000 + idx;
 
+  const toStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const slackNotifiedAt = toStr(raw.slackNotifiedAt) || toStr(raw.slack_notified_at) || null;
+  const recommendationReason = toStr(raw.recommendationReason) || toStr(raw.recommendation_reason);
+  const rawReport =
+    raw.aiReport && typeof raw.aiReport === 'object'
+      ? (raw.aiReport as Record<string, unknown>)
+      : null;
+  const aiReport = rawReport
+    ? {
+        summary: toStr(rawReport.summary),
+        areaEvaluation: toStr(rawReport.areaEvaluation),
+        stationEvaluation: toStr(rawReport.stationEvaluation),
+        hazardEvaluation: toStr(rawReport.hazardEvaluation),
+        propertySpecEvaluation: toStr(rawReport.propertySpecEvaluation),
+        mansionMarketEvaluation: toStr(rawReport.mansionMarketEvaluation),
+        highestAndBestUse: toStr(rawReport.highestAndBestUse),
+        positivePoints: toStr(rawReport.positivePoints),
+        negativePoints: toStr(rawReport.negativePoints),
+        danchouComment: toStr(rawReport.danchouComment),
+      }
+    : null;
+
   const baseItem: ViewerPropertyItem = {
     id: numericId,
     propertyId: toNum(raw.propertyId ?? raw.property_id),
@@ -284,43 +306,9 @@ export function normalizeViewerProperty(
     isPublished: raw.isPublished !== undefined ? Boolean(raw.isPublished) : true,
     delistedAt: typeof raw.delistedAt === 'string' ? raw.delistedAt : null,
     isDailyPick: Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false),
-    slackNotifiedAt:
-      typeof raw.slackNotifiedAt === 'string'
-        ? raw.slackNotifiedAt
-        : typeof raw.slack_notified_at === 'string'
-        ? raw.slack_notified_at
-        : null,
-    recommendationReason:
-      typeof raw.recommendationReason === 'string'
-        ? raw.recommendationReason
-        : typeof raw.recommendation_reason === 'string'
-        ? raw.recommendation_reason
-        : '',
-    aiReport:
-      raw.aiReport && typeof raw.aiReport === 'object'
-        ? {
-            summary: String((raw.aiReport as Record<string, unknown>).summary ?? ''),
-            areaEvaluation: String((raw.aiReport as Record<string, unknown>).areaEvaluation ?? ''),
-            stationEvaluation: String(
-              (raw.aiReport as Record<string, unknown>).stationEvaluation ?? ''
-            ),
-            hazardEvaluation: String(
-              (raw.aiReport as Record<string, unknown>).hazardEvaluation ?? ''
-            ),
-            propertySpecEvaluation: String(
-              (raw.aiReport as Record<string, unknown>).propertySpecEvaluation ?? ''
-            ),
-            mansionMarketEvaluation: String(
-              (raw.aiReport as Record<string, unknown>).mansionMarketEvaluation ?? ''
-            ),
-            highestAndBestUse: String(
-              (raw.aiReport as Record<string, unknown>).highestAndBestUse ?? ''
-            ),
-            positivePoints: String((raw.aiReport as Record<string, unknown>).positivePoints ?? ''),
-            negativePoints: String((raw.aiReport as Record<string, unknown>).negativePoints ?? ''),
-            danchouComment: String((raw.aiReport as Record<string, unknown>).danchouComment ?? ''),
-          }
-        : null,
+    slackNotifiedAt,
+    recommendationReason,
+    aiReport,
     isAnomaly,
     anomalyReason,
     qualificationTier: 'below_threshold',

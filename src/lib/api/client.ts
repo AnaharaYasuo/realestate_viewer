@@ -449,12 +449,11 @@ export class EstateScopeApiClient {
         items?: Array<Record<string, unknown>>;
         syncedAt?: string;
       };
-      const dailyData =
-        dailyRes && dailyRes.ok
-          ? ((await dailyRes.json().catch(() => ({}))) as {
-              items?: Array<Record<string, unknown>>;
-            })
-          : { items: [] };
+      const dailyData = dailyRes?.ok
+        ? ((await dailyRes.json().catch(() => ({}))) as {
+            items?: Array<Record<string, unknown>>;
+          })
+        : { items: [] };
 
       const mergedById = new Map<number, ViewerPropertyItem>();
       (data.items || []).forEach((raw, idx) => {
