@@ -58,14 +58,20 @@ async function figmaGet<T>(
   token: string,
   searchParams: Record<string, string | number | undefined> = {}
 ): Promise<T> {
+  if (!pathname.startsWith('/v1/') || pathname.includes('..') || pathname.includes('\\')) {
+    throw new Error('Invalid Figma API pathname.');
+  }
   const url = new URL(pathname, FIGMA_API_ORIGIN);
+  if (url.origin !== FIGMA_API_ORIGIN) {
+    throw new Error('Blocked cross-origin Figma API request.');
+  }
   for (const [k, v] of Object.entries(searchParams)) {
     if (v !== undefined && v !== '') {
       url.searchParams.set(k, String(v));
     }
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(url.toString(), {
     method: 'GET',
     headers: {
       'X-Figma-Token': token,
@@ -199,7 +205,8 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    const overview = await figmaGet<FigmaOverview>(`/v1/files/${fileKey}`, token, { depth });
+    const safeFileKey = encodeURIComponent(fileKey);
+    const overview = await figmaGet<FigmaOverview>(`/v1/files/${safeFileKey}`, token, { depth });
     const pages = (overview.document?.children || []).map((page) => ({
       id: page.id,
       name: page.name,
@@ -238,7 +245,7 @@ export async function POST(req: NextRequest) {
     for (let i = 0; i < targetIds.length; i += batchSize) {
       const batch = targetIds.slice(i, i + batchSize);
       const chunk = await figmaGet<{ nodes?: Record<string, unknown> }>(
-        `/v1/files/${fileKey}/nodes`,
+        `/v1/files/${safeFileKey}/nodes`,
         token,
         { ids: batch.join(',') }
       );
@@ -254,7 +261,7 @@ export async function POST(req: NextRequest) {
     let variablesStatus = 'skipped';
     try {
       const variables = await figmaGet<Record<string, unknown>>(
-        `/v1/files/${fileKey}/variables/local`,
+        `/v1/files/${safeFileKey}/variables/local`,
         token
       );
       await fs.writeFile(
@@ -272,7 +279,7 @@ export async function POST(req: NextRequest) {
       const imgDir = assertSafeOutputPath(OUTPUT_DIR, 'images');
       await fs.mkdir(imgDir, { recursive: true });
       const imgRes = await figmaGet<{ images?: Record<string, string | null> }>(
-        `/v1/images/${fileKey}`,
+        `/v1/images/${safeFileKey}`,
         token,
         { ids: targetIds.join(','), format: 'png', scale }
       );

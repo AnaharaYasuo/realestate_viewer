@@ -90,3 +90,11 @@
   2. `Member`（ログイン必須・`member` / `owner`）: マイ条件プリセット CRUD、お気に入り CRUD。
   3. `Owner`（`role === 'owner'` 限定）: 3択仕分け、異常値隔離参照、オンデマンド AI（即席URL診断・詳細地雷分析）、比較・決裁ボード＆銀行打診出力、融資・30:35:35税務設定、システム・管理者設定。
 - **API コスト防衛**: 一般会員のマイ条件プリセットおよびお気に入りは事前評価済み DB へのフィルタリングのみで完結させ、オンデマンド LLM 実行は `Owner` 専用に限定する。
+
+---
+
+## 実装取り込み履歴 (Issue #8)
+
+- Next.js 16 (App Router) ベースの EstateScope フロントエンド・BFF API ルート (src/app/**, src/components/**, src/lib/**, server.ts) を取り込み済み。
+- セキュリティ強化: Figma Sync API の同一オリジン・パス検証 (js/request-forgery 対策)、UrlValuationView の URL サニタイズ、settings のプロトタイプ汚染防止、線形時間メールアドレス検証 Regex、キーボードアクセシビリティ (Escape / Enter / Space) 対応を実施。
+- デプロイ構成は独立 	erraform/ + ルート Dockerfile（案 2）へ統一し、integration/realestate_crawler/ の重複 IaC/Dockerfile を廃止。

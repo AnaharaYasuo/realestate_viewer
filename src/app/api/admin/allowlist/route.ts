@@ -7,7 +7,7 @@ import {
   requireAuthorizedSession,
 } from '@/lib/auth-server';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
 export async function GET(req: NextRequest) {
   const session = await requireAuthorizedSession(req);
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     const role = body.role === 'admin' ? 'admin' : 'viewer';
     const note = typeof body.note === 'string' ? body.note.slice(0, 120) : '';
 
-    if (!EMAIL_RE.test(email) || email.length > 254) {
+    if (email.length > 254 || !EMAIL_RE.test(email)) {
       return NextResponse.json(
         { error: '有効な Google メールアドレスを入力してください。' },
         { status: 400 }

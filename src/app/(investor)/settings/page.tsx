@@ -35,6 +35,8 @@ function getNestedValue(obj: Record<string, unknown>, dottedKey: string): unknow
   return cur;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function setNestedValue(
   obj: Record<string, unknown>,
   dottedKey: string,
@@ -42,10 +44,13 @@ function setNestedValue(
 ): Record<string, unknown> {
   const parts = dottedKey.split('.');
   const root: Record<string, unknown> = structuredClone(obj);
+  if (parts.some((p) => !p || FORBIDDEN_KEYS.has(p))) return root;
   let cur = root;
   for (let i = 0; i < parts.length - 1; i++) {
     const k = parts[i];
-    if (!cur[k] || typeof cur[k] !== 'object') cur[k] = {};
+    if (!Object.prototype.hasOwnProperty.call(cur, k) || !cur[k] || typeof cur[k] !== 'object') {
+      cur[k] = {};
+    }
     cur = cur[k] as Record<string, unknown>;
   }
   cur[parts[parts.length - 1]] = val;

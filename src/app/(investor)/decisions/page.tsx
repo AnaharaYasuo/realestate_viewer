@@ -780,12 +780,21 @@ export default function DecisionsPage() {
       {/* Bank Package Preview & Print/Copy Modal */}
       {bankModalOpen && selected && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="銀行打診パッケージ サマリー"
+          tabIndex={-1}
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
           onClick={() => setBankModalOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setBankModalOpen(false);
+          }}
         >
           <div
+            role="presentation"
             className="w-full max-w-lg bg-white rounded-xl border-2 border-[#4d4d4d] p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-[16px] font-bold text-[#1a1a1a]">銀行打診パッケージ サマリー</h3>
@@ -813,10 +822,13 @@ export default function DecisionsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(bankSummaryText).then(() => {
-                    setCopiedBank(true);
-                    setTimeout(() => setCopiedBank(false), 2000);
-                  });
+                  void navigator.clipboard
+                    .writeText(bankSummaryText)
+                    .then(() => {
+                      setCopiedBank(true);
+                      setTimeout(() => setCopiedBank(false), 2000);
+                    })
+                    .catch(() => undefined);
                 }}
                 className="min-h-[44px] px-4 rounded-lg bg-[#5109ad] hover:bg-[#3f0787] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >

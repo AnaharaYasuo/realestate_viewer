@@ -350,7 +350,7 @@ export default function RepoIntegrationView({
         const normalized = rows
           .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
           .slice(0, 1000)
-          .map(normalizeImportedRow);
+          .map((row) => normalizeImportedRow(row));
         onImportProperties(normalized);
         setImportNotice(`${normalized.length} 件の物件データを読み込みました。物件一覧タブで確認できます。`);
       } catch {

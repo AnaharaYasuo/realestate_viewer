@@ -1199,17 +1199,30 @@ export default function UrlValuationView({
                 <span>物件一覧へ追加</span>
               </button>
 
-              {isSafeHttpUrl(result.url) && (
-                <a
-                  href={result.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="h-9 px-3 border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span>元ページ</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+              {(() => {
+                if (!isSafeHttpUrl(result.url)) return null;
+                let safeHref: string | null = null;
+                try {
+                  const parsed = new URL(result.url);
+                  if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                    safeHref = parsed.href;
+                  }
+                } catch {
+                  safeHref = null;
+                }
+                if (!safeHref) return null;
+                return (
+                  <a
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-9 px-3 border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span>元ページ</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                );
+              })()}
             </div>
           </div>
 

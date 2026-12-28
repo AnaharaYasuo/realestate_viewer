@@ -1,6 +1,0 @@
-{
-  "summary": "AnaharaYasuo/realestate_crawler 既存構成（Cloud SQL MySQL 8.4 + realestate-api）に準拠した Next.js (App Router) 不動産閲覧・投資評価コンソールの設計方針書。Googleアカウント許可リストによる閲覧制限、既存Flask API連携設計、画面構成・データモデル・セキュリティ方針を定義。",
-  "updatedAt": "2026-12-10T13:21:16.946536113Z",
-  "requestFeedback": true,
-  "userFacing": true
-}

@@ -192,7 +192,7 @@ function HybridDailyFeedContent() {
     for (const i of items) {
       if (i.prefecture) set.add(i.prefecture);
     }
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
   }, [items]);
 
   // Filter items according to role, active channel, split tab, and temp filters
@@ -387,7 +387,14 @@ function HybridDailyFeedContent() {
             return (
               <article
                 key={item.id}
+                tabIndex={0}
                 onClick={() => handleSelectCard(item, true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectCard(item, true);
+                  }
+                }}
                 className={`rounded-lg border transition-colors cursor-pointer ${
                   item.isAnomaly
                     ? 'bg-[#fdeeee] border-[#ce0000]'
@@ -498,8 +505,10 @@ function HybridDailyFeedContent() {
                 {/* Owner-ONLY 3-way fast triage controls (>= 44px height) — NEVER rendered for Guest/Member */}
                 {isOwner && !item.isAnomaly && (
                   <div
+                    role="presentation"
                     className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-[#949494]"
                     onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
                   >
                     <button
                       type="button"
@@ -1073,12 +1082,18 @@ function HybridDailyFeedContent() {
           role="dialog"
           aria-modal="true"
           aria-label="物件詳細"
+          tabIndex={-1}
           className="xl:hidden fixed inset-0 z-50 bg-black/50 flex items-end"
           onClick={() => setMobileSheetOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setMobileSheetOpen(false);
+          }}
         >
           <div
+            role="presentation"
             className="w-full max-h-[85vh] bg-white border-t-2 border-[#4d4d4d] rounded-t-xl p-4 overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#949494]">
               <span className="text-[14px] font-bold text-[#1a1a1a]">

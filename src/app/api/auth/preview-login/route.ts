@@ -6,7 +6,7 @@ import {
   issueSessionToken,
 } from '@/lib/auth-server';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 
 export async function POST(req: NextRequest) {
   // Fail-closed: strictly disabled in production or whenever IAP / Google OAuth is active
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     } else {
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
 
-      if (!EMAIL_RE.test(email) || email.length > 254) {
+      if (email.length > 254 || !EMAIL_RE.test(email)) {
         return NextResponse.json(
           { error: '有効な Google メールアドレスを入力してください。' },
           { status: 400 }
