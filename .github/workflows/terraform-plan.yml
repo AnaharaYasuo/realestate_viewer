@@ -21,6 +21,7 @@ jobs:
       GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
       GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
       GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'sumifu' }}
+      TF_VAR_allowed_google_emails: ${{ secrets.TF_VAR_ALLOWED_GOOGLE_EMAILS || '[]' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

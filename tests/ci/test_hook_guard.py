@@ -50,6 +50,13 @@ class TestHookGuard(unittest.TestCase):
         rel = hook_guard.evaluate_command('gh pr create -B production -t "release: sync" -b "release"')
         self.assertEqual(rel["decision"], "allow")
 
+    def test_terraform_workflows_wire_iap_allowed_emails(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for wf in ("deploy-production.yml", "terraform-plan.yml"):
+            text = (root / ".github" / "workflows" / wf).read_text(encoding="utf-8")
+            self.assertIn("TF_VAR_allowed_google_emails", text)
+            self.assertIn("secrets.TF_VAR_ALLOWED_GOOGLE_EMAILS", text)
+
 
 if __name__ == "__main__":
     unittest.main()
