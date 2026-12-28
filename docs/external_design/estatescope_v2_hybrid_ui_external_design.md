@@ -174,3 +174,28 @@
   - ローカル: `.githooks/pre-push` および `.agents/scripts/hook_guard.py`
   - CI: `.github/workflows/test.yml`（`python3 scripts/stitch_guard.py --verify-manifest .` および `tests/ci/test_stitch_guard.py`）
 
+---
+
+## 11. 外部 AI セカンドオピニオン連携＆相談テンプレート切替 (Issue #37)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 更新ノード）**:
+  - `07d_Desktop_即席セカンドオピニオン (/second-opinion)` (`node_14249539926921805445`)
+  - `07_Mobile_即席セカンドオピニオン` (`node_12500906782313562721`)
+  - `EstateScope — Daily Feed (Owner)` (`node_11069223841492453516`)
+  - `11_Mobile_日次割安ピックアップ_詳細シート (/triage)` (`node_10339914170359021782`)
+- **対応外部 AI（URL クエリによるプロンプトプリセット対応 4 サービス）**:
+  - ChatGPT (`https://chatgpt.com/?q=...`)
+  - Perplexity (`https://www.perplexity.ai/search?q=...`) — 「エリア・ハザード裏取り」テンプレート選択時に推奨バッジを表示
+  - Claude (`https://claude.ai/new?q=...`)
+  - Grok (`https://grok.com/?q=...`)
+- **ハイブリッド動作＆URL 文字数安全弁 (`src/lib/domain/externalAiPrompt.ts`)**:
+  - 日本語 UTF-8 パーセントエンコードによる URL 膨張を考慮し、URL クエリには安全上限（3,600 文字以内）に自動切り詰めしたコンパクト版プロンプトをプリセットしつつ、リンククリック時にフル版 Markdown プロンプトをクリップボードへ同時コピーする。
+- **相談テンプレート（観点）4 種切替 (`src/components/investor/ExternalAiConsultPanel.tsx`)**:
+  1. `総合判定`（買い／指値／見送り）
+  2. `エリア・ハザード裏取り`
+  3. `指値・仲介交渉`
+  4. `銀行持ち込み相談`
+  - 送信前プレビュー、追加メモ入力（URL プリセットとフル版双方へ即時反映）、フル版コピー機能を備える。
+- **配置と 3 ロール分離**:
+  - `/second-opinion`（Owner 専用）および `/triage` の物件詳細ペイン／モバイル詳細シートの両方に共通コンポーネントとして配置。
+  - Guest / Member セッション時は `includeOwnerContext: false` により、Owner 専用情報（目標指値・融資前提・税引後 CF・DSCR・地雷仮説）をプロンプトへ一切混入しない。

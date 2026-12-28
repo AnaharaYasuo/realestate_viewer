@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Sparkles } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
+import ExternalAiConsultPanel from '@/components/investor/ExternalAiConsultPanel';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
 import { EstateScopeApiClient } from '@/lib/api/client';
+import { buildExternalAiContextFromSecondOpinion } from '@/lib/domain/externalAiPrompt';
 import { calcStressTest, inferLoanTermYears } from '@/lib/domain/financeCalc';
 import type { SecondOpinionResult } from '@/types/estatescope';
 
@@ -675,6 +677,11 @@ export default function SecondOpinionPage() {
                   : '★ この物件を比較・決裁ボードへ追加'}
               </button>
             </section>
+
+            <ExternalAiConsultPanel
+              context={buildExternalAiContextFromSecondOpinion(result, activeProfile)}
+              accent="owner"
+            />
           </div>
         </div>
       )}

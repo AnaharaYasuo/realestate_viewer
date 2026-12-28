@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T15:28:00Z",
-  "last_change_summary": "Issue #42: Enriched stitch_sync.json v2 with live Stitch source_uri, etag, code_paths, and required_tokens for permanent mechanical wireframe verification.",
+  "last_synced_at": "2026-12-28T15:34:00Z",
+  "last_change_summary": "Issue #37: Added External AI Second-Opinion preset launcher (ChatGPT / Perplexity / Claude / Grok) and 4-template consultation switcher to /second-opinion (07d/07) and /triage property detail views (02/11).",
   "screens": [
     {
       "id": "node_5964822641581719026",
