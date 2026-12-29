@@ -227,4 +227,18 @@
 - **モデル前提画面拡張 (`src/app/(investor)/settings/valuation/page.tsx`)**:
   - 構造別補正テーブルに「解体単価（万円/㎡）」列（SRC: 3.5 / RC: 3.0 / S: 2.2 / LS: 1.8 / W: 1.5、下限80万円）を追加する。
 
+---
+
+## 14. 本番 API 障害時のモックデータサイレントフォールバック廃止 ＆ エラー／モック明示バナー (Issue #63)
+
+- **サイレントフォールバック廃止 (`src/lib/api/client.ts`)**:
+  - `apiMode === 'live'` で `/api/backend/viewer/properties` が非 2xx 応答（504/500 等）または通信例外を返した場合、架空のモック物件（`MOCK_VIEWER_PROPERTIES`）へフォールバックする挙動を廃止し、空一覧（`items: []`）・`usedFallbackMock: false`・明示的な `errorMessage` を返却する。
+  - `MOCK_VIEWER_PROPERTIES` は `apiMode === 'mock'`（明示的なモックモード切替時）のみ使用する。
+- **全画面共通ステータス／エラーバナー (`src/components/investor/InvestorShell.tsx`)**:
+  - `feedNotice` が存在する場合は `<main>` 上部に `role="alert"` のエラーバナー（原因メッセージ＋「再読み込み」ボタン）を表示する。
+  - `apiMode === 'mock' || usedFallbackMock` の場合は `<main>` 上部に `role="status"` のモック警告バナーを表示し、架空データであることを明示する。
+- **データソース判定整合 (`src/app/(investor)/triage/page.tsx`)**:
+  - `DcfBreakdownCard` に渡す `dataSource` 判定に `!usedFallbackMock` を含める。
+
+
 
