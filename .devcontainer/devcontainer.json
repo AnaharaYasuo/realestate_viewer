@@ -1,0 +1,21 @@
+{
+  "name": "EstateScope Viewer Dev Container",
+  "dockerComposeFile": "../docker-compose.dev.yml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "node",
+  "forwardPorts": [3000],
+  "remoteEnv": {
+    "GH_TOKEN": "${localEnv:GH_TOKEN}",
+    "NEXT_TELEMETRY_DISABLED": "1"
+  },
+  "postCreateCommand": "git config core.hooksPath .githooks && git config worktree.useRelativePaths true",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "ms-python.python"
+      ]
+    }
+  }
+}
