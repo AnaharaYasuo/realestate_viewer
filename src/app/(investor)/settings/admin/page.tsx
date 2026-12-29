@@ -7,6 +7,7 @@ import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
 import AllowlistAdminView from '@/components/AllowlistAdminView';
 import RepoIntegrationView from '@/components/RepoIntegrationView';
+import { ANOMALY_GUARD_RULES } from '@/lib/domain/anomalyGuard';
 import type { PropertiesApiMeta } from '@/types/realestate';
 
 type AdminSection = 'mode_and_anomalies' | 'allowlist' | 'integration';
@@ -149,16 +150,78 @@ export default function AdminSettingsPage() {
           </section>
 
           <section id="anomalies" className="es-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#949494] flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-[#949494] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-[#a90000]" />
+                <AlertTriangle className="w-5 h-5 text-[#a90000] shrink-0" aria-hidden="true" />
                 <h2 className="text-[16px] font-bold text-[#1a1a1a]">
                   異常値自動隔離ログ（anomalyGuard.ts）
                 </h2>
               </div>
-              <span className="text-[13px] font-bold es-numeric text-[#a90000]">
+              <span className="text-[13px] font-bold es-numeric text-[#a90000] shrink-0">
                 {quarantinedItems.length}件隔離
               </span>
+            </div>
+
+            <div className="p-4 lg:p-5 bg-[#f7f7f7] border-b border-[#949494] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[14px] font-bold text-[#1a1a1a]">
+                  異常値の検出閾値（{ANOMALY_GUARD_RULES.length}ルール）
+                </h3>
+                <p className="text-[12px] text-[#4d4d4d]">
+                  いずれか1つ以上に該当した物件を日次フィードから自動隔離します
+                </p>
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto bg-white border border-[#949494] rounded-lg">
+                <table className="w-full text-left border-collapse min-w-[680px] es-table-dense">
+                  <thead>
+                    <tr className="border-b border-[#7f7f7f] bg-[#e6e6e6] text-[#1a1a1a]">
+                      <th className="py-2 px-3 font-bold">判定項目</th>
+                      <th className="py-2 px-3 font-bold">適用対象</th>
+                      <th className="py-2 px-3 font-bold">検出閾値（隔離条件）</th>
+                      <th className="py-2 px-3 font-bold">目的・検知対象</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#949494]">
+                    {ANOMALY_GUARD_RULES.map((rule) => (
+                      <tr key={rule.id} className="bg-white hover:bg-[#f8f8f8]">
+                        <td className="py-2 px-3 font-bold text-[#1a1a1a] whitespace-nowrap">
+                          {rule.metricLabel}
+                        </td>
+                        <td className="py-2 px-3 text-[#4d4d4d] whitespace-nowrap">
+                          {rule.scopeLabel}
+                        </td>
+                        <td className="py-2 px-3 font-bold es-numeric text-[#a90000]">
+                          {rule.thresholdLabel}
+                        </td>
+                        <td className="py-2 px-3 text-[#4d4d4d]">
+                          {rule.description}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <dl className="sm:hidden space-y-2 text-[13px]">
+                {ANOMALY_GUARD_RULES.map((rule) => (
+                  <div
+                    key={rule.id}
+                    className="bg-white border border-[#949494] rounded-lg p-3 space-y-1"
+                  >
+                    <dt className="flex items-center justify-between gap-2 font-bold text-[#1a1a1a]">
+                      <span>{rule.metricLabel}</span>
+                      <span className="text-[11px] font-normal text-[#4d4d4d] shrink-0">
+                        {rule.scopeLabel}
+                      </span>
+                    </dt>
+                    <dd className="font-bold es-numeric text-[#a90000]">
+                      {rule.thresholdLabel}
+                    </dd>
+                    <dd className="text-[12px] text-[#4d4d4d]">{rule.description}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
 
             {quarantinedItems.length === 0 ? (

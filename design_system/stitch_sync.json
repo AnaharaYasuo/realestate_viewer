@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-28T23:59:00Z",
-  "last_change_summary": "Issue #66: Fixed overlapping badge/subtitle layout inside ExternalAiConsultPanel AI launcher buttons (e.g. Perplexity recommended state) using container-query grid and stacked 2-row button layout.",
+  "last_synced_at": "2026-12-29T03:36:00Z",
+  "last_change_summary": "Issue #70: Added anomalyGuard.ts detection thresholds table/list to Desktop and Mobile /settings/admin wireframes.",
   "screens": [
     {
       "id": "node_5964822641581719026",
@@ -346,7 +346,9 @@
         "src/components/AllowlistAdminView.tsx"
       ],
       "required_tokens": [
-        "AllowlistAdminView"
+        "AllowlistAdminView",
+        "異常値の検出閾値",
+        "ANOMALY_GUARD_RULES"
       ]
     },
     {
@@ -362,7 +364,9 @@
         "src/components/AllowlistAdminView.tsx"
       ],
       "required_tokens": [
-        "AllowlistAdminView"
+        "AllowlistAdminView",
+        "異常値の検出閾値",
+        "ANOMALY_GUARD_RULES"
       ]
     },
     {

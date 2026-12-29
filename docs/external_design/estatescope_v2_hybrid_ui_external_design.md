@@ -244,3 +244,14 @@
 
 
 
+---
+
+## 15. 異常値自動隔離ログ画面における検出閾値の可視化 (Issue #70)
+
+- **デザイン正本（Google Stitch `16852926640442223814` 更新ノード）**:
+  - `13_Desktop_システム・管理者設定 (/settings/admin)` (`node_8577275435533416246`) — 異常値自動隔離ログセクションに DADS Dense テーブル形式で全5ルールの検出閾値を配置
+  - `13m_Mobile_システム・管理者設定 (/settings/admin)` (`node_4999791471301236114`) — 390px モバイル幅向けの定義リストカード形式で全5ルールの検出閾値を配置
+- **閾値定義の SSOT 化 (`src/lib/domain/anomalyGuard.ts`)**:
+  - `ANOMALY_GUARD_THRESHOLDS` 定数および `ANOMALY_GUARD_RULES`（5ルール: 売出価格レンジ / ML予測価格乖離倍率 / DCF理論価格乖離倍率 / 積算比率 / 投資物件表面利回りレンジ）をエクスポートし、`evaluateAnomalyGuard()` の判定ロジックと画面表示の唯一の正本とする。
+- **管理画面への表示 (`src/app/(investor)/settings/admin/page.tsx`)**:
+  - 異常値自動隔離ログ（`#anomalies`）セクション内に「異常値の検出閾値（5ルール）」を常時表示（隔離件数 0 件時も参照可能）し、数値は `.es-numeric`（`tabular-nums`）・DADS コントラスト基準（文字 4.5:1 以上、枠線 3.0:1 以上）を遵守する。
