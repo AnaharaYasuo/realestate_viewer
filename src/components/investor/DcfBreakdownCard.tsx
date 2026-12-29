@@ -3,10 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import { buildFallbackDcfBreakdown } from '@/lib/domain/dcfFallback';
+import {
+  buildFallbackDcfBreakdown,
+  resolveTerminalResidualBases,
+} from '@/lib/domain/dcfFallback';
 import type {
   DcfBreakdown,
   DcfBreakdownResponse,
+  DcfBuildingResidualBasis,
+  DcfLandResidualBasis,
   ViewerPropertyItem,
 } from '@/types/estatescope';
 
@@ -31,11 +36,246 @@ function isValidEvaluationId(id: number): boolean {
   return Number.isInteger(id) && id > 0;
 }
 
+const STRUCTURE_DISPLAY_LABELS: Record<string, string> = {
+  SRC: 'SRC造',
+  RC: 'RC造',
+  S: '重量鉄骨造(S)',
+  LS: '軽量鉄骨造(LS)',
+  W: '木造(W)',
+};
+
+function formatStructureLabel(code: string): string {
+  return STRUCTURE_DISPLAY_LABELS[code] ?? `${code || '不明'}造`;
+}
+
+function formatLandAdjustmentFactors(lb: DcfLandResidualBasis): string[] {
+  const factors: string[] = [];
+  if (Math.abs(lb.scale_discount - 1) >= 0.005) {
+    factors.push(`規模減価 ×${lb.scale_discount.toFixed(2)}`);
+  }
+  if (Math.abs(lb.road_frontage_mult - 1) >= 0.005) {
+    factors.push(`接道・間口 ×${lb.road_frontage_mult.toFixed(2)}`);
+  }
+  if (Math.abs(lb.rights_ratio - 1) >= 0.005) {
+    factors.push(`${lb.rights_label} ×${lb.rights_ratio.toFixed(2)}`);
+  }
+  if (Math.abs(lb.unbuildable_discount - 1) >= 0.005) {
+    factors.push(`再建築不可 ×${lb.unbuildable_discount.toFixed(2)}`);
+  }
+  if (Math.abs(lb.effective_land_price_multiplier - 1) >= 0.005) {
+    factors.push(`調整区域・地目等 ×${lb.effective_land_price_multiplier.toFixed(2)}`);
+  }
+  return factors;
+}
+
+function renderBuildingBasisSummary(bb: DcfBuildingResidualBasis): {
+  headline: string;
+  formula: string;
+} {
+  const structLabel = formatStructureLabel(bb.structure);
+  const areaTag = bb.area_is_estimated ? `${fmtMan1(bb.area_m2)}㎡(推定)` : `${fmtMan1(bb.area_m2)}㎡`;
+  const remPct = (bb.remaining_ratio_y10 * 100).toFixed(1);
+
+  if (bb.valuation_mode === 'tochi_dev_new_build') {
+    return {
+      headline: `更地開発前提（${structLabel}・法定耐用${bb.lifespan_years}年・築${fmtMan1(bb.age_at_year10_years)}年時点 残存率${remPct}%）`,
+      formula: `想定開発延床 ${areaTag} × 再調達単価 ${bb.replacement_unit_cost_man_per_m2.toFixed(1)}万/㎡ × ${remPct}% = ${fmtMan(bb.bldg_residual_y10_man)}万円`,
+    };
+  }
+  if (bb.valuation_mode === 'demolition_cost') {
+    const floorNote = bb.min_demolition_floor_applied
+      ? `（下限${fmtMan(bb.min_demolition_cost_man)}万円適用）`
+      : '';
+    return {
+      headline: `${structLabel}・法定耐用${bb.lifespan_years}年（現築${fmtMan1(bb.current_age_years)}年 → 10年後築${fmtMan1(bb.age_at_year10_years)}年 ≥ 耐用超過・残存0円）`,
+      formula: `解体費: −max(下限${fmtMan(bb.min_demolition_cost_man)}万, 建物面積 ${areaTag} × 解体単価 ${bb.demolition_unit_cost_man_per_m2.toFixed(1)}万/㎡) = −${fmtMan(bb.demolition_cost_man)}万円${floorNote}`,
+    };
+  }
+  if (bb.valuation_mode === 'mansion_zero_residual') {
+    return {
+      headline: `${structLabel}・法定耐用${bb.lifespan_years}年（現築${fmtMan1(bb.current_age_years)}年 → 10年後築${fmtMan1(bb.age_at_year10_years)}年 ≥ 耐用超過）`,
+      formula: '区分所有のため単独解体費は非計上 = 0万円',
+    };
+  }
+  return {
+    headline: `${structLabel}・法定耐用${bb.lifespan_years}年（現築${fmtMan1(bb.current_age_years)}年 → 10年後築${fmtMan1(bb.age_at_year10_years)}年・残存${fmtMan1(bb.remaining_life_y10_years)}年 / 残存率${remPct}%）`,
+    formula: `建物面積 ${areaTag} × 再調達単価 ${bb.replacement_unit_cost_man_per_m2.toFixed(1)}万/㎡ × 残存率 ${remPct}% = ${fmtMan(bb.bldg_residual_y10_man)}万円`,
+  };
+}
+
+function formatLandAdjustmentSuffix(lb: DcfLandResidualBasis): string {
+  const adjustments = formatLandAdjustmentFactors(lb);
+  if (adjustments.length > 0) {
+    return ` × ${adjustments.join(' × ')}`;
+  }
+  return `（${lb.rights_label}・補正なし）`;
+}
+
+function formatLandAreaLabel(lb: DcfLandResidualBasis): string {
+  const est = lb.area_is_estimated ? '(推定)' : '';
+  return `${fmtMan1(lb.area_m2)}㎡${est}`;
+}
+
+function formatBuildingAmountText(bb: DcfBuildingResidualBasis): string {
+  if (bb.valuation_mode === 'demolition_cost') {
+    return `−${fmtMan(bb.demolition_cost_man)}万円`;
+  }
+  return `${fmtMan(bb.bldg_residual_y10_man)}万円`;
+}
+
+function TerminalResidualBasisPanel({
+  landBasis,
+  buildingBasis,
+  sellingCostRatioPct,
+  haircutRatio,
+}: Readonly<{
+  landBasis: DcfLandResidualBasis | null;
+  buildingBasis: DcfBuildingResidualBasis | null;
+  sellingCostRatioPct: number;
+  haircutRatio: number;
+}>) {
+  if (!landBasis && !buildingBasis) {
+    return null;
+  }
+
+  const landAreaLabel = landBasis ? formatLandAreaLabel(landBasis) : '';
+  const landAdjText = landBasis ? formatLandAdjustmentSuffix(landBasis) : '';
+  const bldgSummary = buildingBasis ? renderBuildingBasisSummary(buildingBasis) : null;
+  const isDemo = buildingBasis?.valuation_mode === 'demolition_cost';
+  const bldgAmountText = buildingBasis ? formatBuildingAmountText(buildingBasis) : '';
+
+  return (
+    <dl className="mt-1.5 p-2 rounded bg-white border border-[#7f7f7f] space-y-2 text-[11px]">
+      {landBasis && (
+        <div className="space-y-0.5">
+          <dt className="font-bold text-[#1a1a1a]">
+            10年後 土地売却価格の算出根拠（{fmtMan(landBasis.land_residual_man)}万円）
+          </dt>
+          <dd className="text-[#1a1a1a] leading-relaxed">
+            {landBasis.avg_land_price_yen_m2 > 0 ? (
+              <>
+                <div>
+                  {landBasis.valuation_mode === 'mansion_land_share'
+                    ? `専有面積 ${landAreaLabel} × 敷地権持分 ${Math.round(landBasis.mansion_land_share_ratio * 100)}%（実効 ${fmtMan1(landBasis.effective_land_area_m2)}㎡）`
+                    : `土地面積 ${landAreaLabel}`}
+                  {` × 基準地価 ${landBasis.land_unit_price_man_per_m2.toFixed(2)}万/㎡${landAdjText} = `}
+                  <strong>{fmtMan(landBasis.land_residual_man)}万円</strong>
+                </div>
+                <div className="text-[10px] text-[#4d4d4d]">
+                  基準地価 {landBasis.avg_land_price_yen_m2.toLocaleString('ja-JP')}
+                  円/㎡（10年後名目横ばい想定）
+                </div>
+              </>
+            ) : (
+              <div className="text-[#4d4d4d]">
+                地価単価はバックエンド実計算取得時に詳細表示（土地残存推定{' '}
+                {fmtMan(landBasis.land_residual_man)}万円）
+              </div>
+            )}
+          </dd>
+        </div>
+      )}
+
+      {buildingBasis && bldgSummary && (
+        <div className="space-y-0.5 pt-1.5 border-t border-[#d4d4d4]">
+          <dt className="font-bold text-[#1a1a1a]">
+            {`10年後 建物売却価格${isDemo ? '（／解体費）' : ''}の算出根拠（`}
+            <span className={isDemo ? 'text-[#a90000]' : ''}>{bldgAmountText}</span>
+            {'）'}
+          </dt>
+          <dd className="text-[#1a1a1a] leading-relaxed">
+            <div className="text-[#4d4d4d]">{bldgSummary.headline}</div>
+            <div className={isDemo ? 'text-[#a90000] font-medium' : ''}>{bldgSummary.formula}</div>
+          </dd>
+        </div>
+      )}
+
+      <div className="text-[10px] text-[#4d4d4d] pt-1 border-t border-[#e6e6e6]">
+        ※上記 土地＋建物の合算額から売却諸費 {sellingCostRatioPct.toFixed(1)}%・物理残存フロア掛け目{' '}
+        {Math.round(haircutRatio * 100)}%を控除した値が②物理残存フロアです。
+      </div>
+    </dl>
+  );
+}
+
+function DcfTerminalValueSection({
+  breakdown,
+  landBasis,
+  buildingBasis,
+}: Readonly<{
+  breakdown: DcfBreakdown;
+  landBasis: DcfLandResidualBasis | null;
+  buildingBasis: DcfBuildingResidualBasis | null;
+}>) {
+  const tv = breakdown.terminal_value;
+  const isPhysicalFloor = tv.adopted_basis === 'physical_floor';
+  const isIncome = tv.adopted_basis === 'income';
+
+  return (
+    <div className="p-2.5 rounded-lg bg-[#f8f5ff] border border-[#6f23d0]/40 space-y-1.5 es-numeric">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-bold text-[#5109ad]">
+          10年後出口PV（ターミナルバリュー）の算出根拠
+        </span>
+        <span
+          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+            isPhysicalFloor
+              ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
+              : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
+          }`}
+        >
+          {isPhysicalFloor ? '採用: 土地・建物残存フロア' : '採用: 収益復帰価格'}
+        </span>
+      </div>
+
+      <div className="space-y-1 text-[11px] text-[#1a1a1a]">
+        <div
+          className={`px-2 py-1 rounded ${
+            isIncome ? 'bg-white border border-[#0066be] font-bold' : 'text-[#4d4d4d]'
+          }`}
+        >
+          ① 収益復帰価格: 11年目NCF {fmtMan1(tv.year11_ncf_man)}万 ÷ 出口Cap{' '}
+          {tv.exit_cap_rate_pct.toFixed(2)}%（+{tv.exit_spread_pct.toFixed(2)}%）× (1 −{' '}
+          {tv.selling_cost_ratio_pct.toFixed(1)}%) = <span>{fmtMan(tv.income_tv_net_man)}万円</span>
+        </div>
+
+        <div
+          className={`px-2 py-1 rounded ${
+            isPhysicalFloor ? 'bg-white border border-[#6f23d0] font-bold' : 'text-[#4d4d4d]'
+          }`}
+        >
+          ② 物理残存フロア: (土地 {fmtMan(tv.land_residual_man)}万{' '}
+          {tv.demolition_cost_man > 0 ? (
+            <span className="text-[#a90000]">− 解体費 {fmtMan(tv.demolition_cost_man)}万</span>
+          ) : (
+            <span>+ 10年後建物 {fmtMan(tv.bldg_residual_y10_man)}万</span>
+          )}
+          {`) × ${(100 - tv.selling_cost_ratio_pct).toFixed(1)}% × ${Math.round(tv.physical_floor_haircut_ratio * 100)}% = `}
+          <span>{fmtMan(tv.physical_floor_haircut_tv_man)}万円</span>
+        </div>
+
+        <div className="px-2 pt-1 border-t border-[#6f23d0]/20 font-bold text-[#5109ad]">
+          ③ 現在価値への割引: 採用出口価値 {fmtMan(tv.adopted_tv_man)}万 × 割引係数{' '}
+          {tv.discount_factor_y10.toFixed(4)}（割引率 {breakdown.discount_rate_pct.toFixed(2)}
+          %・10年）= {fmtMan(tv.pv_terminal_man)}万円
+        </div>
+
+        <TerminalResidualBasisPanel
+          landBasis={landBasis}
+          buildingBasis={buildingBasis}
+          sellingCostRatioPct={tv.selling_cost_ratio_pct}
+          haircutRatio={tv.physical_floor_haircut_ratio}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function DcfBreakdownCard({
   item,
   isOwner,
   dataSource,
-}: DcfBreakdownCardProps) {
+}: Readonly<DcfBreakdownCardProps>) {
   const [isOpen, setIsOpen] = useState(false);
   const [liveData, setLiveData] = useState<DcfBreakdownResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -74,7 +314,7 @@ export default function DcfBreakdownCard({
       })
       .then((json) => {
         if (cancelled) return;
-        if (json && json.breakdown) {
+        if (json?.breakdown) {
           cacheRef.current.set(item.id, json);
           setLiveData(json);
         } else {
@@ -119,6 +359,7 @@ export default function DcfBreakdownCard({
   const exitSharePct = Math.max(0, 100 - noiSharePct);
 
   const tv = breakdown.terminal_value;
+  const { landBasis, buildingBasis } = resolveTerminalResidualBases(breakdown);
   const year1 = breakdown.yearly_cash_flows[0];
   const storedDiffMan =
     isLiveBreakdown &&
@@ -254,65 +495,11 @@ export default function DcfBreakdownCard({
         </div>
 
         {/* 3. Terminal Value (10年後出口PV) Detailed Derivation */}
-        <div className="p-2.5 rounded-lg bg-[#f8f5ff] border border-[#6f23d0]/40 space-y-1.5 es-numeric">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-[#5109ad]">
-              10年後出口PV（ターミナルバリュー）の算出根拠
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                tv.adopted_basis === 'physical_floor'
-                  ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
-                  : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
-              }`}
-            >
-              {tv.adopted_basis === 'physical_floor'
-                ? '採用: 土地・建物残存フロア'
-                : '採用: 収益復帰価格'}
-            </span>
-          </div>
-
-          <div className="space-y-1 text-[11px] text-[#1a1a1a]">
-            <div
-              className={`px-2 py-1 rounded ${
-                tv.adopted_basis === 'income'
-                  ? 'bg-white border border-[#0066be] font-bold'
-                  : 'text-[#4d4d4d]'
-              }`}
-            >
-              ① 収益復帰価格: 11年目NCF {fmtMan1(tv.year11_ncf_man)}万 ÷ 出口Cap{' '}
-              {tv.exit_cap_rate_pct.toFixed(2)}%（+{tv.exit_spread_pct.toFixed(2)}%）× (1 −{' '}
-              {tv.selling_cost_ratio_pct.toFixed(1)}%) ={' '}
-              <span>{fmtMan(tv.income_tv_net_man)}万円</span>
-            </div>
-
-            <div
-              className={`px-2 py-1 rounded ${
-                tv.adopted_basis === 'physical_floor'
-                  ? 'bg-white border border-[#6f23d0] font-bold'
-                  : 'text-[#4d4d4d]'
-              }`}
-            >
-              ② 物理残存フロア: (土地 {fmtMan(tv.land_residual_man)}万{' '}
-              {tv.demolition_cost_man > 0 ? (
-                <span className="text-[#a90000]">
-                  − 解体費 {fmtMan(tv.demolition_cost_man)}万
-                </span>
-              ) : (
-                <span>+ 10年後建物 {fmtMan(tv.bldg_residual_y10_man)}万</span>
-              )}
-              ) × {(100 - tv.selling_cost_ratio_pct).toFixed(1)}% ×{' '}
-              {Math.round(tv.physical_floor_haircut_ratio * 100)}% ={' '}
-              <span>{fmtMan(tv.physical_floor_haircut_tv_man)}万円</span>
-            </div>
-
-            <div className="px-2 pt-1 border-t border-[#6f23d0]/20 font-bold text-[#5109ad]">
-              ③ 現在価値への割引: 採用出口価値 {fmtMan(tv.adopted_tv_man)}万 × 割引係数{' '}
-              {tv.discount_factor_y10.toFixed(4)}（割引率 {breakdown.discount_rate_pct.toFixed(2)}
-              %・10年）= {fmtMan(tv.pv_terminal_man)}万円
-            </div>
-          </div>
-        </div>
+        <DcfTerminalValueSection
+          breakdown={breakdown}
+          landBasis={landBasis}
+          buildingBasis={buildingBasis}
+        />
 
         {/* 4. Year-by-Year 10-Year Cash Flow Table (Nested Collapsible) */}
         {breakdown.yearly_cash_flows.length > 0 && (

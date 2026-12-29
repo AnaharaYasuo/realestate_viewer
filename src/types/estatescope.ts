@@ -474,6 +474,45 @@ export interface DcfYearlyCashFlow {
   pv_ncf_man: number;
 }
 
+export interface DcfLandResidualBasis {
+  valuation_mode: 'mansion_land_share' | 'direct_land_appraisal';
+  area_m2: number;
+  area_is_estimated: boolean;
+  mansion_land_share_ratio: number;
+  effective_land_area_m2: number;
+  avg_land_price_yen_m2: number;
+  land_unit_price_man_per_m2: number;
+  scale_discount: number;
+  road_frontage_mult: number;
+  rights_label: string;
+  rights_ratio: number;
+  unbuildable_discount: number;
+  effective_land_price_multiplier: number;
+  land_residual_man: number;
+}
+
+export interface DcfBuildingResidualBasis {
+  valuation_mode:
+    | 'depreciated_replacement'
+    | 'demolition_cost'
+    | 'mansion_zero_residual'
+    | 'tochi_dev_new_build';
+  structure: string;
+  lifespan_years: number;
+  current_age_years: number;
+  age_at_year10_years: number;
+  remaining_life_y10_years: number;
+  remaining_ratio_y10: number;
+  area_m2: number;
+  area_is_estimated: boolean;
+  replacement_unit_cost_man_per_m2: number;
+  demolition_unit_cost_man_per_m2: number;
+  min_demolition_cost_man: number;
+  min_demolition_floor_applied: boolean;
+  bldg_residual_y10_man: number;
+  demolition_cost_man: number;
+}
+
 export interface DcfTerminalValueBreakdown {
   adopted_basis: 'income' | 'physical_floor';
   adopted_tv_man: number;
@@ -493,6 +532,8 @@ export interface DcfTerminalValueBreakdown {
   physical_floor_tv_net_man: number;
   physical_floor_haircut_ratio: number;
   physical_floor_haircut_tv_man: number;
+  land_basis?: DcfLandResidualBasis | null;
+  building_basis?: DcfBuildingResidualBasis | null;
 }
 
 export interface DcfBreakdown {
