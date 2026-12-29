@@ -194,3 +194,15 @@ test('places property URL near the front in both full and compact prompts and st
   assert.match(panelSrc, /キャプチャ画像コピー/);
   assert.match(panelSrc, /ClipboardItem/);
 });
+
+test('ExternalAiConsultPanel uses container query grid and stacked 2-row launcher buttons to avoid overlap', () => {
+  const panelSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/investor/ExternalAiConsultPanel.tsx'),
+    'utf-8'
+  );
+  assert.match(panelSrc, /@container/);
+  assert.match(panelSrc, /grid-cols-1 @xs:grid-cols-2/);
+  assert.match(panelSrc, /flex flex-col justify-center gap-1/);
+  assert.match(panelSrc, /inline-flex items-center flex-wrap gap-1\.5 min-w-0/);
+});
+
