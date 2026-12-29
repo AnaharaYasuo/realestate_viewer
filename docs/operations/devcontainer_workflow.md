@@ -13,12 +13,16 @@
 コマンドパレットから **Dev Containers: Reopen in Container** を実行。`postCreateCommand` で `core.hooksPath .githooks` と `worktree.useRelativePaths true` が自動適用される。
 
 ### 2. CLI / エージェントからコンテナ内コマンドを実行する
+Docker が停止している場合も、`scripts/dev-exec.mjs` が自動的にヘッドレスバックエンド（`com.docker.backend.exe -with-frontend=false -WindowStyle Hidden`）のみを起動する（GUI は起動しない）。`GH_TOKEN` はホストの `gh auth token` からメモリ上でのみ注入される。
+
 ```powershell
 # Stitch マニフェスト検証 & Python テスト実行
 node scripts/dev-exec.mjs -- python3 scripts/stitch_guard.py --verify-manifest .
-node scripts/dev-exec.mjs -- python3 -m unittest discover -s tests/ci -v
+node scripts/dev-exec.mjs -- python3 -m unittest discover -s tests/ci
+node scripts/dev-exec.mjs -- python3 -m unittest discover -s tests/unit
 
-# worktree 内で git push（.githooks/pre-push 正規通過）
+# worktree 内でのテスト・コミット・git push（.githooks/pre-push 正規通過）
+node scripts/dev-exec.mjs --worktree <branch-name> -- python3 scripts/stitch_guard.py --verify-manifest .
 node scripts/dev-exec.mjs --worktree <branch-name> -- git push -u origin <branch-name>
 ```
 
