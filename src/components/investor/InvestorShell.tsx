@@ -8,9 +8,7 @@ import {
   BarChart3,
   Bookmark,
   Calculator,
-  Filter,
   Flame,
-  Inbox,
   Landmark,
   LayoutGrid,
   ListFilter,
@@ -20,7 +18,6 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
-  Sparkles,
   Star,
   Target,
   Undo2,
@@ -29,24 +26,6 @@ import {
 import AuthModal from '@/components/investor/AuthModal';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import { useBlockingLoadingState } from '@/lib/api/loadingTracker';
-import type { OfficialChannelId, TriageStatus } from '@/types/estatescope';
-
-const OFFICIAL_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
-  { id: 'daily_picks', label: '日次割安ピックアップ' },
-  { id: 'all', label: 'すべての公開物件' },
-  { id: 'p10_bargains', label: 'P10割安お宝' },
-  { id: 'price_drops', label: '値下げ速報' },
-  { id: 'kanto_core', label: '首都圏1都3県' },
-  { id: 'invest_apartment', label: '一棟アパート' },
-  { id: 'high_yield_vintage', label: '築古高利回り' },
-];
-
-const OWNER_TRIAGE_BOXES: Array<{ id: TriageStatus; label: string }> = [
-  { id: 'unreviewed', label: '未確認' },
-  { id: 'shortlisted', label: '検討中' },
-  { id: 'watching', label: '値下げ待ち' },
-  { id: 'passed', label: '見送り' },
-];
 
 function getMobileTopBarTitle(pathname: string, isOwner: boolean): string {
   if (pathname.startsWith('/settings/admin')) return 'システム・管理者';
@@ -77,11 +56,6 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
     closeAuthModal,
     handleAuthenticated,
     handleLogout,
-    profiles,
-    activeChannel,
-    setActiveChannel,
-    ownerInboxBox,
-    setOwnerInboxBox,
     favorites,
     items,
     summary,
@@ -106,30 +80,6 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
 
   const cleanItems = items.filter((i) => !i.isAnomaly && i.isPublished);
   const shortlistedCount = cleanItems.filter((i) => i.triage.status === 'shortlisted').length;
-  const watchingCount = cleanItems.filter((i) => i.triage.status === 'watching').length;
-  const passedCount = cleanItems.filter((i) => i.triage.status === 'passed').length;
-
-  const triageBoxCounts: Record<TriageStatus, number> = {
-    unreviewed: summary.unreviewedCount,
-    shortlisted: shortlistedCount,
-    watching: watchingCount,
-    passed: passedCount,
-  };
-
-  const selectChannelAndGoHome = (next: typeof activeChannel) => {
-    setActiveChannel(next);
-    setOwnerInboxBox(null);
-    if (pathname !== '/triage') {
-      router.push('/triage');
-    }
-  };
-
-  const selectTriageBox = (box: TriageStatus) => {
-    setOwnerInboxBox(box);
-    if (pathname !== '/triage') {
-      router.push('/triage');
-    }
-  };
 
   const mobileTitle = getMobileTopBarTitle(pathname, isOwner);
 
@@ -163,14 +113,13 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
             </span>
           </div>
 
-          {/* Tier 1: Workspace Switcher */}
+          {/* Tier 1: Workspace Switcher (Option A: Pure App Navigation) */}
           <nav className="space-y-1" aria-label="ワークスペース切替">
             <div className="px-2 text-[12px] font-bold text-[#4d4d4d]">ワークスペース</div>
             <Link
               href="/triage"
-              onClick={() => setOwnerInboxBox(null)}
               className={`w-full min-h-[44px] px-2.5 rounded-lg text-[14px] flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
-                pathname === '/triage' && !ownerInboxBox
+                pathname === '/triage'
                   ? isOwner
                     ? 'bg-[#5109ad] text-white font-bold'
                     : 'bg-[#00428c] text-white font-bold'
@@ -183,7 +132,7 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
               </span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[11px] font-bold es-numeric ${
-                  pathname === '/triage' && !ownerInboxBox
+                  pathname === '/triage'
                     ? 'bg-white text-[#1a1a1a]'
                     : 'bg-[#e6e6e6] text-[#1a1a1a]'
                 }`}
@@ -244,111 +193,6 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
               </>
             )}
           </nav>
-
-          {/* Tier 2: My Condition Presets (Member / Owner) + Official Channels */}
-          <div className="space-y-1.5 pt-2 border-t border-[#949494]">
-            <div className="px-2 flex items-center justify-between">
-              <span className="text-[12px] font-bold text-[#4d4d4d]">マイ条件プリセット</span>
-              {!isGuest && (
-                <Link href="/settings" className="text-[12px] es-link font-bold">
-                  編集
-                </Link>
-              )}
-            </div>
-
-            {isGuest ? (
-              <button
-                type="button"
-                onClick={() =>
-                  openAuthModal('マイ条件プリセットの保存とお気に入り同期には会員ログインが必要です。')
-                }
-                className="w-full min-h-[44px] px-2.5 rounded-lg border border-[#0066be] bg-[#f0f9ff] hover:bg-[#dcf0ff] text-[13px] font-bold text-[#00428c] text-left inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span className="truncate">ログインして条件を保存</span>
-              </button>
-            ) : (
-              <div className="space-y-1">
-                {profiles.map((p) => {
-                  const isActive =
-                    pathname === '/triage' &&
-                    !ownerInboxBox &&
-                    activeChannel.type === 'preset' &&
-                    activeChannel.id === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => selectChannelAndGoHome({ type: 'preset', id: p.id })}
-                      className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center justify-between gap-2 text-left cursor-pointer ${
-                        isActive
-                          ? 'bg-[#dcf0ff] text-[#00428c] font-bold border border-[#0066be]'
-                          : 'text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                      }`}
-                    >
-                      <span className="truncate">{p.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1 pt-2 border-t border-[#949494]">
-            <div className="px-2 text-[12px] font-bold text-[#4d4d4d]">公式チャンネル</div>
-            {OFFICIAL_CHANNELS.map((ch) => {
-              const isActive =
-                pathname === '/triage' &&
-                !ownerInboxBox &&
-                activeChannel.type === 'official' &&
-                activeChannel.id === ch.id;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => selectChannelAndGoHome({ type: 'official', id: ch.id })}
-                  className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center gap-2 text-left cursor-pointer ${
-                    isActive
-                      ? 'bg-[#dcf0ff] text-[#00428c] font-bold border border-[#0066be]'
-                      : 'text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                  }`}
-                >
-                  <Filter className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{ch.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tier 3 (Owner ONLY): 4-State Triage Boxes */}
-          {isOwner && (
-            <div className="space-y-1 pt-2 border-t border-[#949494]">
-              <div className="px-2 text-[12px] font-bold text-[#5109ad]">トリアージ箱（4状態）</div>
-              {OWNER_TRIAGE_BOXES.map((box) => {
-                const isActive = pathname === '/triage' && ownerInboxBox === box.id;
-                return (
-                  <button
-                    key={box.id}
-                    type="button"
-                    onClick={() => selectTriageBox(box.id)}
-                    className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center justify-between gap-2 cursor-pointer ${
-                      isActive
-                        ? 'bg-[#f1eafa] text-[#5109ad] font-bold border border-[#6f23d0]'
-                        : 'text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Inbox className="w-3.5 h-3.5 shrink-0" />
-                      <span>{box.label}</span>
-                    </span>
-                    <span className="text-[12px] font-bold es-numeric text-[#4d4d4d]">
-                      {triageBoxCounts[box.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Footer: Settings + Separated Owner Settings + Account Control */}
@@ -405,14 +249,27 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
               </Link>
               <Link
                 href="/settings/admin"
-                className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center gap-2 ${
+                className={`w-full min-h-[44px] px-2.5 rounded-lg text-[13px] flex items-center justify-between gap-2 ${
                   pathname.startsWith('/settings/admin')
                     ? 'bg-[#1a1a1a] text-white font-bold'
                     : 'text-[#4d4d4d] font-bold hover:bg-[#f2f2f2]'
                 }`}
               >
-                <Shield className="w-4 h-4 shrink-0" />
-                <span className="truncate">設定 &gt; システム・管理者</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span className="truncate">設定 &gt; システム・管理者</span>
+                </span>
+                {summary.quarantinedAnomalyCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold es-numeric shrink-0 ${
+                      pathname.startsWith('/settings/admin')
+                        ? 'bg-[#fdeeee] text-[#a90000]'
+                        : 'bg-[#fdeeee] border border-[#ce0000] text-[#a90000]'
+                    }`}
+                  >
+                    隔離 {summary.quarantinedAnomalyCount}
+                  </span>
+                )}
               </Link>
             </div>
           )}

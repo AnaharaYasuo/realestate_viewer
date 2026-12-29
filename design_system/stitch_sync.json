@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-29T07:38:00Z",
-  "last_change_summary": "Issue #73: Added 10-year land & building exit valuation basis (area, land price/m², multipliers, structure lifespan, year-10 remaining ratio / demolition cost) to Desktop /triage Owner and Mobile /triage detail sheet wireframes.",
+  "last_synced_at": "2026-12-29T11:10:00Z",
+  "last_change_summary": "Issue #76: Redesigned /triage (Desktop/Mobile) into 2-tier Parent Tabs x Unified Condition Lens (My Presets + Official 4 Channels), purified PC sidebar to workspace+settings, added JIS 47-prefecture grouped filter, and relocated morning health briefing + anomaly quarantine to /settings/admin.",
   "screens": [
     {
       "id": "node_5964822641581719026",
@@ -18,7 +18,9 @@
         "src/components/investor/OwnerRightDiagnosisPane.tsx"
       ],
       "required_tokens": [
-        "#00428c"
+        "#00428c",
+        "PREFECTURE_REGION_GROUPS",
+        "公式チャンネル"
       ]
     },
     {
@@ -38,7 +40,9 @@
       "required_tokens": [
         "#00428c",
         "10年後 土地売却価格の算出根拠",
-        "10年後 建物売却価格"
+        "10年後 建物売却価格",
+        "PREFECTURE_REGION_GROUPS",
+        "指値準合格"
       ]
     },
     {
@@ -55,7 +59,9 @@
         "src/components/investor/OwnerRightDiagnosisPane.tsx"
       ],
       "required_tokens": [
-        "#00428c"
+        "#00428c",
+        "PREFECTURE_REGION_GROUPS",
+        "公式チャンネル"
       ]
     },
     {
@@ -72,7 +78,9 @@
         "src/components/investor/OwnerRightDiagnosisPane.tsx"
       ],
       "required_tokens": [
-        "#00428c"
+        "#00428c",
+        "PREFECTURE_REGION_GROUPS",
+        "指値準合格"
       ]
     },
     {
@@ -354,7 +362,8 @@
       "required_tokens": [
         "AllowlistAdminView",
         "異常値の検出閾値",
-        "ANOMALY_GUARD_RULES"
+        "ANOMALY_GUARD_RULES",
+        "本日のクロール・配信ヘルス"
       ]
     },
     {
@@ -372,7 +381,8 @@
       "required_tokens": [
         "AllowlistAdminView",
         "異常値の検出閾値",
-        "ANOMALY_GUARD_RULES"
+        "ANOMALY_GUARD_RULES",
+        "本日のクロール・配信ヘルス"
       ]
     },
     {

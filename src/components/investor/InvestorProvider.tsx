@@ -152,9 +152,9 @@ export function InvestorProvider({
   const [profiles, setProfiles] = useState<SearchProfile[]>(DEFAULT_SEARCH_PROFILES);
   const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_SEARCH_PROFILES[0].id);
 
-  const [activeChannel, setActiveChannel] = useState<ActiveChannelSelection>({
+  const [activeChannel, setActiveChannelState] = useState<ActiveChannelSelection>({
     type: 'official',
-    id: 'daily_picks',
+    id: 'all',
   });
   const [density, setDensity] = useState<FeedDensity>('card');
   const [ownerInboxBox, setOwnerInboxBox] = useState<TriageStatus | null>(null);
@@ -245,6 +245,13 @@ export function InvestorProvider({
     [apiMode, sessionToken]
   );
 
+  const setActiveChannel = useCallback((ch: ActiveChannelSelection) => {
+    setActiveChannelState(ch);
+    if (ch.type === 'preset') {
+      setActiveProfileId(ch.id);
+    }
+  }, []);
+
   const setApiMode = useCallback((mode: ApiMode) => {
     setApiModeState(mode);
     saveApiModePreference(mode);
@@ -332,11 +339,29 @@ export function InvestorProvider({
 
   const summary = useMemo<PropertyFeedResponse['summary']>(() => {
     const activeClean = items.filter((i) => !i.isAnomaly && i.isPublished);
+    const dailyPicks = activeClean.filter((i) => i.isDailyPick);
+    const jstOffsetMs = 9 * 60 * 60 * 1000;
+    const todayJstKey = new Date(Date.now() + jstOffsetMs).toISOString().slice(0, 10);
+    const todayDailyPicksCount = dailyPicks.filter((i) => {
+      if (!i.slackNotifiedAt) return false;
+      const ms = Date.parse(i.slackNotifiedAt);
+      if (!Number.isFinite(ms)) return false;
+      return new Date(ms + jstOffsetMs).toISOString().slice(0, 10) === todayJstKey;
+    }).length;
+    const latestSlackNotifiedAt =
+      dailyPicks
+        .map((i) => i.slackNotifiedAt)
+        .filter((v): v is string => Boolean(v))
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
     return {
       unreviewedCount: activeClean.filter((i) => i.triage.status === 'unreviewed').length,
       priceDroppedCount: activeClean.filter((i) => i.priceDropCount > 0).length,
       nearPassCount: activeClean.filter((i) => i.qualificationTier === 'near_pass').length,
       quarantinedAnomalyCount: items.filter((i) => i.isAnomaly).length,
+      dailyPicksCount: dailyPicks.length,
+      todayDailyPicksCount,
+      latestSlackNotifiedAt,
     };
   }, [items]);
 
