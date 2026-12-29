@@ -1,5 +1,7 @@
 import type {
   DcfBreakdown,
+  DcfBuildingResidualBasis,
+  DcfLandResidualBasis,
   DcfTerminalValueBreakdown,
   DcfYearlyCashFlow,
   ViewerPropertyItem,
@@ -10,6 +12,44 @@ const ILLIQUIDITY_SPREAD_PCT = 0.4;
 const SELLING_COST_RATIO = 0.035;
 const PHYSICAL_FLOOR_HAIRCUT = 0.85;
 const RENT_DECAY_RATE = 0.007;
+const MIN_DEMOLITION_COST_MAN = 80;
+
+const LIFESPAN_BY_STRUCT: Record<string, number> = {
+  SRC: 47,
+  RC: 47,
+  S: 34,
+  LS: 27,
+  W: 22,
+};
+
+const REPLACEMENT_UNIT_COST_MAN: Record<string, number> = {
+  SRC: 26,
+  RC: 24,
+  S: 20,
+  LS: 17,
+  W: 15,
+};
+
+const DEMOLITION_UNIT_COST_MAN: Record<string, number> = {
+  SRC: 3.5,
+  RC: 3.0,
+  S: 2.2,
+  LS: 1.8,
+  W: 1.5,
+};
+
+function normalizeStructureCode(
+  structure: string | null | undefined,
+  propertyType: ViewerPropertyItem['propertyType']
+): string {
+  const s = (structure ?? '').toUpperCase();
+  if (s.includes('SRC') || s.includes('鉄骨鉄筋')) return 'SRC';
+  if (s.includes('RC') || s.includes('鉄筋コンクリート')) return 'RC';
+  if (s.includes('軽量鉄骨') || s === 'LS') return 'LS';
+  if (s.includes('鉄骨') || s === 'S') return 'S';
+  if (s.includes('木造') || s === 'W') return 'W';
+  return propertyType === 'mansion' || propertyType === 'tochi' ? 'RC' : 'W';
+}
 
 function round1(v: number): number {
   return Math.round(v * 10) / 10;
@@ -123,6 +163,93 @@ export function buildFallbackDcfBreakdown(item: ViewerPropertyItem): DcfBreakdow
       ? Math.max(0, pvNcfSum + pvIncomeTv - dcfMan)
       : 0;
 
+  const landResidualMan = round1(
+    usePhysicalFloor ? impliedPhysicalFloorNetTv / (1 - SELLING_COST_RATIO) : 0
+  );
+  const structCode = normalizeStructureCode(item.structure, item.propertyType);
+  const lifespanYears = LIFESPAN_BY_STRUCT[structCode] ?? 30;
+  const replacementUnitCost = REPLACEMENT_UNIT_COST_MAN[structCode] ?? 20;
+  const demoUnitCost = DEMOLITION_UNIT_COST_MAN[structCode] ?? 2.0;
+  const currentAge = round1(Math.max(0, item.ageYears ?? 15));
+  const ageAtY10 = round1(item.propertyType === 'tochi' ? HOLDING_YEARS : currentAge + HOLDING_YEARS);
+  const rawBldgArea =
+    item.propertyType === 'mansion'
+      ? (item.buildingAreaM2 ?? 0)
+      : (item.buildingAreaM2 ?? 0);
+  const bldgAreaEstimated = rawBldgArea <= 0;
+  const bldgAreaM2 = round1(bldgAreaEstimated ? 60 : rawBldgArea);
+
+  const isMansion = item.propertyType === 'mansion';
+  const rawLandOrSenyu = isMansion ? (item.buildingAreaM2 ?? 0) : (item.landAreaM2 ?? 0);
+  const landAreaEstimated = rawLandOrSenyu <= 0;
+  const landBaseArea = round1(landAreaEstimated ? (isMansion ? 55 : 100) : rawLandOrSenyu);
+  const effLandArea = round2(isMansion ? landBaseArea * 0.2 : landBaseArea);
+  const impliedUnitMan = effLandArea > 0 && landResidualMan > 0 ? round2(landResidualMan / effLandArea) : 0;
+
+  const landBasis: DcfLandResidualBasis = {
+    valuation_mode: isMansion ? 'mansion_land_share' : 'direct_land_appraisal',
+    area_m2: landBaseArea,
+    area_is_estimated: landAreaEstimated,
+    mansion_land_share_ratio: isMansion ? 0.2 : 1.0,
+    effective_land_area_m2: effLandArea,
+    avg_land_price_yen_m2: Math.round(impliedUnitMan * 10_000),
+    land_unit_price_man_per_m2: impliedUnitMan,
+    scale_discount: 1.0,
+    road_frontage_mult: 1.0,
+    rights_label: item.riskFlags.isLeasehold ? '普通借地' : '所有権',
+    rights_ratio: item.riskFlags.isLeasehold ? 0.65 : 1.0,
+    unbuildable_discount: item.riskFlags.isUnbuildable ? 0.55 : 1.0,
+    effective_land_price_multiplier: 1.0,
+    land_residual_man: landResidualMan,
+  };
+
+  let bldgMode: DcfBuildingResidualBasis['valuation_mode'];
+  let remLifeY10 = 0;
+  let remRatioY10 = 0;
+  let bldgResY10 = 0;
+  let demoCostMan = 0;
+  let minDemoFloorApplied = false;
+
+  if (item.propertyType === 'tochi') {
+    bldgMode = 'tochi_dev_new_build';
+    remLifeY10 = round1(Math.max(0, lifespanYears - HOLDING_YEARS));
+    remRatioY10 = round4(Math.max(0.15, (lifespanYears - HOLDING_YEARS) / lifespanYears));
+    bldgResY10 = round1(bldgAreaM2 * replacementUnitCost * remRatioY10);
+  } else if (ageAtY10 >= lifespanYears) {
+    if (isMansion) {
+      bldgMode = 'mansion_zero_residual';
+    } else {
+      bldgMode = 'demolition_cost';
+      const rawDemo = bldgAreaM2 * demoUnitCost;
+      demoCostMan = round1(Math.max(MIN_DEMOLITION_COST_MAN, rawDemo));
+      minDemoFloorApplied = rawDemo < MIN_DEMOLITION_COST_MAN;
+      bldgResY10 = round1(-demoCostMan);
+    }
+  } else {
+    bldgMode = 'depreciated_replacement';
+    remLifeY10 = round1(lifespanYears - ageAtY10);
+    remRatioY10 = round4(remLifeY10 / lifespanYears);
+    bldgResY10 = round1(bldgAreaM2 * replacementUnitCost * remRatioY10);
+  }
+
+  const buildingBasis: DcfBuildingResidualBasis = {
+    valuation_mode: bldgMode,
+    structure: structCode,
+    lifespan_years: lifespanYears,
+    current_age_years: item.propertyType === 'tochi' ? 0 : currentAge,
+    age_at_year10_years: ageAtY10,
+    remaining_life_y10_years: remLifeY10,
+    remaining_ratio_y10: remRatioY10,
+    area_m2: bldgAreaM2,
+    area_is_estimated: bldgAreaEstimated,
+    replacement_unit_cost_man_per_m2: replacementUnitCost,
+    demolition_unit_cost_man_per_m2: demoUnitCost,
+    min_demolition_cost_man: MIN_DEMOLITION_COST_MAN,
+    min_demolition_floor_applied: minDemoFloorApplied,
+    bldg_residual_y10_man: bldgResY10,
+    demolition_cost_man: demoCostMan,
+  };
+
   const terminalValue: DcfTerminalValueBreakdown = {
     adopted_basis: usePhysicalFloor ? 'physical_floor' : 'income',
     adopted_tv_man: round1(adoptedTv),
@@ -136,14 +263,14 @@ export function buildFallbackDcfBreakdown(item: ViewerPropertyItem): DcfBreakdow
     selling_cost_ratio_pct: round2(SELLING_COST_RATIO * 100),
     income_tv_before_cost_man: round1(incomeTvBeforeCost),
     income_tv_net_man: round1(incomeTvNet),
-    land_residual_man: round1(
-      usePhysicalFloor ? impliedPhysicalFloorNetTv / (1 - SELLING_COST_RATIO) : 0
-    ),
-    bldg_residual_y10_man: 0,
-    demolition_cost_man: 0,
+    land_residual_man: landResidualMan,
+    bldg_residual_y10_man: bldgResY10,
+    demolition_cost_man: demoCostMan,
     physical_floor_tv_net_man: round1(impliedPhysicalFloorNetTv),
     physical_floor_haircut_ratio: PHYSICAL_FLOOR_HAIRCUT,
     physical_floor_haircut_tv_man: round1(impliedPhysicalFloorHaircutTv),
+    land_basis: landBasis,
+    building_basis: buildingBasis,
   };
 
   return {
@@ -169,10 +296,107 @@ export function buildFallbackDcfBreakdown(item: ViewerPropertyItem): DcfBreakdow
     yearly_cash_flows: yearlyCashFlows,
     property_assumptions: {
       property_type: item.propertyType,
-      structure: item.structure ?? '—',
+      structure: structCode,
       age_years: item.ageYears ?? null,
+      lifespan_years: lifespanYears,
       land_area_m2: item.landAreaM2 ?? null,
       building_area_m2: item.buildingAreaM2 ?? null,
+      demolition_unit_cost_man_per_m2: demoUnitCost,
     },
   };
+}
+
+/**
+ * Resolve land & building exit valuation bases from a DcfBreakdown.
+ * Prefers backend SSOT `terminal_value.land_basis` / `building_basis`, and falls
+ * back to reconstructing from `property_assumptions` when reading older payloads.
+ */
+export function resolveTerminalResidualBases(breakdown: DcfBreakdown): {
+  landBasis: DcfLandResidualBasis | null;
+  buildingBasis: DcfBuildingResidualBasis | null;
+} {
+  const tv = breakdown.terminal_value;
+  const pa = breakdown.property_assumptions ?? {};
+  const ptype = String(pa.property_type ?? '');
+
+  let landBasis: DcfLandResidualBasis | null = tv.land_basis ?? null;
+  if (!landBasis) {
+    const avgLandYen = Number(pa.avg_land_price_yen_m2 ?? 0);
+    const isMansion = ptype === 'mansion';
+    const rawArea = isMansion ? Number(pa.building_area_m2 ?? 0) : Number(pa.land_area_m2 ?? 0);
+    if (avgLandYen > 0 || tv.land_residual_man > 0) {
+      const areaEstimated = rawArea <= 0;
+      const areaM2 = round1(areaEstimated ? (isMansion ? 55 : 100) : rawArea);
+      const effLand = round2(isMansion ? areaM2 * 0.2 : areaM2);
+      landBasis = {
+        valuation_mode: isMansion ? 'mansion_land_share' : 'direct_land_appraisal',
+        area_m2: areaM2,
+        area_is_estimated: areaEstimated,
+        mansion_land_share_ratio: isMansion ? 0.2 : 1.0,
+        effective_land_area_m2: effLand,
+        avg_land_price_yen_m2: Math.round(avgLandYen),
+        land_unit_price_man_per_m2: round2(avgLandYen / 10_000),
+        scale_discount: 1.0,
+        road_frontage_mult: 1.0,
+        rights_label: '所有権',
+        rights_ratio: 1.0,
+        unbuildable_discount: 1.0,
+        effective_land_price_multiplier: 1.0,
+        land_residual_man: tv.land_residual_man,
+      };
+    }
+  }
+
+  let buildingBasis: DcfBuildingResidualBasis | null = tv.building_basis ?? null;
+  if (!buildingBasis) {
+    const struct = String(pa.structure ?? 'W');
+    const lifespan = Number(pa.lifespan_years ?? LIFESPAN_BY_STRUCT[struct] ?? 30);
+    const curAge = Number(pa.age_years ?? 0);
+    const holding = breakdown.holding_years || HOLDING_YEARS;
+    const ageY10 = round1(ptype === 'tochi' ? holding : curAge + holding);
+    const rawArea = Number(pa.building_area_m2 ?? 0);
+    const areaEst = rawArea <= 0;
+    const areaM2 = round1(areaEst ? 60 : rawArea);
+    const demoUnit = Number(pa.demolition_unit_cost_man_per_m2 ?? DEMOLITION_UNIT_COST_MAN[struct] ?? 2.0);
+    const replUnit = REPLACEMENT_UNIT_COST_MAN[struct] ?? 20;
+    let mode: DcfBuildingResidualBasis['valuation_mode'];
+    if (ptype === 'tochi') {
+      mode = 'tochi_dev_new_build';
+    } else if (tv.demolition_cost_man > 0) {
+      mode = 'demolition_cost';
+    } else if (ptype === 'mansion' && ageY10 >= lifespan) {
+      mode = 'mansion_zero_residual';
+    } else {
+      mode = 'depreciated_replacement';
+    }
+    const remLife = mode === 'depreciated_replacement' || mode === 'tochi_dev_new_build'
+      ? round1(Math.max(0, lifespan - ageY10))
+      : 0;
+    const remRatio =
+      mode === 'tochi_dev_new_build'
+        ? round4(Math.max(0.15, (lifespan - holding) / Math.max(1, lifespan)))
+        : mode === 'depreciated_replacement'
+          ? round4(remLife / Math.max(1, lifespan))
+          : 0;
+    buildingBasis = {
+      valuation_mode: mode,
+      structure: struct,
+      lifespan_years: lifespan,
+      current_age_years: ptype === 'tochi' ? 0 : round1(curAge),
+      age_at_year10_years: ageY10,
+      remaining_life_y10_years: remLife,
+      remaining_ratio_y10: remRatio,
+      area_m2: areaM2,
+      area_is_estimated: areaEst,
+      replacement_unit_cost_man_per_m2: replUnit,
+      demolition_unit_cost_man_per_m2: demoUnit,
+      min_demolition_cost_man: MIN_DEMOLITION_COST_MAN,
+      min_demolition_floor_applied:
+        mode === 'demolition_cost' && areaM2 * demoUnit < MIN_DEMOLITION_COST_MAN,
+      bldg_residual_y10_man: tv.bldg_residual_y10_man,
+      demolition_cost_man: tv.demolition_cost_man,
+    };
+  }
+
+  return { landBasis, buildingBasis };
 }
