@@ -199,6 +199,7 @@ function HybridDailyFeedContent() {
     isGuest,
     isOwner,
     apiMode,
+    usedFallbackMock,
     openAuthModal,
     items,
     summary,
@@ -1157,7 +1158,7 @@ function HybridDailyFeedContent() {
         <DcfBreakdownCard
           item={item}
           isOwner={isOwner}
-          dataSource={apiMode === 'live' ? 'live' : 'mock'}
+          dataSource={apiMode === 'live' && !usedFallbackMock ? 'live' : 'mock'}
         />
 
         {/* Public / Member CTA Row */}

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   BarChart3,
   Bookmark,
   Calculator,
@@ -84,6 +85,9 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
     favorites,
     items,
     summary,
+    apiMode,
+    usedFallbackMock,
+    feedNotice,
     loadingFeed,
     refreshFeed,
     undoToast,
@@ -489,6 +493,50 @@ export default function InvestorShell({ children }: { children: ReactNode }) {
 
         {/* Scrollable Workspace Viewport */}
         <main className="flex-1 w-full max-w-[1320px] mx-auto px-3 py-3 pb-[80px] lg:px-5 lg:py-4 lg:pb-8">
+          {feedNotice && (
+            <div
+              role="alert"
+              className="mb-3 rounded-lg border-2 border-[#ec0000] bg-[#fff5f5] px-4 py-3 text-[#1a1a1a] flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle className="w-5 h-5 text-[#ec0000] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="text-[13px] leading-snug">
+                  <p className="font-bold text-[#b80000]">本番 API から物件データを取得できませんでした</p>
+                  <p className="text-[#333333] mt-0.5">{feedNotice}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshFeed()}
+                disabled={loadingFeed}
+                className="min-h-[44px] px-3.5 rounded-lg bg-[#ec0000] text-white hover:bg-[#b80000] text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingFeed ? 'animate-spin' : ''}`} />
+                <span>再読み込み</span>
+              </button>
+            </div>
+          )}
+          {(apiMode === 'mock' || usedFallbackMock) && (
+            <div
+              role="status"
+              className="mb-3 rounded-lg border-2 border-[#946b00] bg-[#fffbeb] px-4 py-2.5 text-[#1a1a1a] flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2 text-[13px] font-bold text-[#755300]">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  モックデータ表示中（表示されている物件・URL はテスト用の架空データであり実在しません）
+                </span>
+              </div>
+              {isOwner && (
+                <Link
+                  href="/settings/admin"
+                  className="text-[12px] font-bold underline text-[#00428c] whitespace-nowrap"
+                >
+                  接続モード設定を開く
+                </Link>
+              )}
+            </div>
+          )}
           {children}
         </main>
       </div>
