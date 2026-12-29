@@ -1,0 +1,16 @@
+services:
+  dev:
+    container_name: realestate-viewer-dev
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    init: true
+    working_dir: /workspace
+    volumes:
+      - ${WORKSPACE_ROOT:-.}:/workspace:cached
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      GH_TOKEN: ${GH_TOKEN:-}
+    command: ["sleep", "infinity"]
