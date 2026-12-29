@@ -9,11 +9,10 @@ import {
   Bookmark,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   ExternalLink,
   Layers,
-  Sparkles,
+  SlidersHorizontal,
   Star,
   TrendingDown,
   X,
@@ -23,12 +22,14 @@ import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import DcfBreakdownCard from '@/components/investor/DcfBreakdownCard';
 import ExternalAiConsultPanel from '@/components/investor/ExternalAiConsultPanel';
 import { buildExternalAiContextFromProperty } from '@/lib/domain/externalAiPrompt';
+import { PREFECTURE_REGION_GROUPS } from '@/lib/domain/prefectures';
 import {
   PASS_REASON_LABELS,
   PROPERTY_CATEGORY_LABELS,
   type OfficialChannelId,
   type PassReasonCode,
   type PropertyCategory,
+  type SearchProfile,
   type ViewerPropertyItem,
 } from '@/types/estatescope';
 
@@ -46,18 +47,53 @@ const OwnerRightDiagnosisPane = dynamic(
 );
 
 type PublicFeedTab = 'daily_picks' | 'all' | 'new' | 'price_drops' | 'favorites';
-type OwnerFeedTab = 'daily_picks' | 'unreviewed' | 'price_drops' | 'near_pass' | 'quarantined';
+type OwnerFeedTab = 'daily_picks' | 'unreviewed' | 'price_drops' | 'near_pass';
 type SortKey = 'notified_desc' | 'p10_desc' | 'price_asc' | 'yield_desc' | 'newest';
 
-const MOBILE_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
-  { id: 'daily_picks', label: '日次割安' },
-  { id: 'all', label: 'すべて' },
-  { id: 'p10_bargains', label: 'P10割安' },
-  { id: 'price_drops', label: '値下げ速報' },
-  { id: 'kanto_core', label: '首都圏' },
+// Official condition channels (deduplicated against parent queue tabs: daily_picks & price_drops removed)
+const OFFICIAL_LENS_CHANNELS: Array<{ id: OfficialChannelId; label: string }> = [
+  { id: 'p10_bargains', label: 'P10割安お宝（5%以上）' },
+  { id: 'kanto_core', label: '首都圏1都3県' },
   { id: 'invest_apartment', label: '一棟アパート' },
-  { id: 'high_yield_vintage', label: '築古高利回り' },
+  { id: 'high_yield_vintage', label: '築古高利回り（8.5%以上）' },
 ];
+
+const KANTO_CORE_PREFS = new Set(['東京都', '神奈川県', '埼玉県', '千葉県']);
+
+function matchesSearchProfile(item: ViewerPropertyItem, preset: SearchProfile): boolean {
+  const c = preset.constraints;
+  if (c.prefectures.length > 0 && !c.prefectures.includes(item.prefecture)) {
+    return false;
+  }
+  if (c.propertyTypes.length > 0 && !c.propertyTypes.includes(item.propertyType as PropertyCategory)) {
+    return false;
+  }
+  if (c.maxPriceMan > 0 && item.priceMan > c.maxPriceMan) {
+    return false;
+  }
+  if (c.minPriceMan && item.priceMan < c.minPriceMan) {
+    return false;
+  }
+  if (c.minUnits && item.units !== null && item.units < c.minUnits) {
+    return false;
+  }
+  if (c.maxWalkMin && item.walkMin !== null && item.walkMin > c.maxWalkMin) {
+    return false;
+  }
+  if (c.maxAgeYears && item.ageYears !== null && item.ageYears > c.maxAgeYears) {
+    return false;
+  }
+  if (c.excludeUnbuildable && item.riskFlags.isUnbuildable) {
+    return false;
+  }
+  if (c.excludeLeasehold && item.riskFlags.isLeasehold) {
+    return false;
+  }
+  if (c.excludeRetainingWall && item.riskFlags.retainingWallRisk !== 'none') {
+    return false;
+  }
+  return true;
+}
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
@@ -202,14 +238,11 @@ function HybridDailyFeedContent() {
     usedFallbackMock,
     openAuthModal,
     items,
-    summary,
     loadingFeed,
     profiles,
     activeProfile,
     activeChannel,
     setActiveChannel,
-    ownerInboxBox,
-    setOwnerInboxBox,
     favorites,
     isFavorite,
     toggleFavorite,
@@ -218,12 +251,13 @@ function HybridDailyFeedContent() {
 
   const [publicTab, setPublicTab] = useState<PublicFeedTab>('daily_picks');
   const [ownerTab, setOwnerTab] = useState<OwnerFeedTab>('daily_picks');
-  const [briefingOpen, setBriefingOpen] = useState(true);
 
-  // Temporary inline filters (available to all roles; Guest doesn't persist)
+  // Temporary inline filters (orthogonal AND with parent tab & condition lens)
   const [prefFilter, setPrefFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [saOnly, setSaOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortKey>('notified_desc');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
 
   // Selected item for Desktop 420px Right Detail Pane & Mobile Bottom Sheet
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -234,25 +268,45 @@ function HybridDailyFeedContent() {
   const [passReason, setPassReason] = useState<PassReasonCode>('overpriced');
   const [passMemo, setPassMemo] = useState('');
 
-  // Keep Split Inbox tab aligned when switching sidebar/mobile channel
-  useEffect(() => {
-    if (activeChannel.type === 'official' && activeChannel.id === 'daily_picks') {
-      setOwnerTab('daily_picks');
-      setPublicTab('daily_picks');
-    } else {
-      setOwnerTab((prev) => (prev === 'daily_picks' ? 'unreviewed' : prev));
-      setPublicTab((prev) => (prev === 'daily_picks' ? 'all' : prev));
-    }
-  }, [activeChannel]);
-
   // Sync ?tab=favorites query param for Member Mobile Bottom Nav
   useEffect(() => {
     const t = searchParams.get('tab');
     if (!isOwner && t === 'favorites' && !isGuest) {
-      setActiveChannel({ type: 'official', id: 'all' });
       setPublicTab('favorites');
     }
-  }, [searchParams, isOwner, isGuest, setActiveChannel]);
+  }, [searchParams, isOwner, isGuest]);
+
+  // Reset preset lens if logged out to guest
+  useEffect(() => {
+    if (isGuest && activeChannel.type === 'preset') {
+      setActiveChannel({ type: 'official', id: 'all' });
+    }
+  }, [isGuest, activeChannel, setActiveChannel]);
+
+  // Normalize legacy official channel ids (daily_picks / price_drops) into 'all'
+  const effectiveLensValue = useMemo(() => {
+    if (activeChannel.type === 'preset') {
+      return profiles.some((p) => p.id === activeChannel.id) ? `preset:${activeChannel.id}` : 'all';
+    }
+    if (OFFICIAL_LENS_CHANNELS.some((c) => c.id === activeChannel.id)) {
+      return `official:${activeChannel.id}`;
+    }
+    return 'all';
+  }, [activeChannel, profiles]);
+
+  const handleLensChange = (val: string) => {
+    if (val === 'all') {
+      setActiveChannel({ type: 'official', id: 'all' });
+      return;
+    }
+    if (val.startsWith('preset:')) {
+      setActiveChannel({ type: 'preset', id: val.slice(7) });
+      return;
+    }
+    if (val.startsWith('official:')) {
+      setActiveChannel({ type: 'official', id: val.slice(9) as OfficialChannelId });
+    }
+  };
 
   // Multi-portal deduplication cluster counts (by city + rounded 200万 price bucket + propertyType)
   const portalClusterCountMap = useMemo(() => {
@@ -275,48 +329,84 @@ function HybridDailyFeedContent() {
     return result;
   }, [items]);
 
-  // Available prefectures in loaded dataset
-  const availablePrefs = useMemo(() => {
-    const set = new Set<string>();
-    for (const i of items) {
-      if (i.prefecture) set.add(i.prefecture);
+  // Baseline clean published items (Anomaly quarantine is managed strictly in /settings/admin)
+  const cleanActive = useMemo(() => items.filter((i) => !i.isAnomaly && i.isPublished), [items]);
+
+  // Condition lens scoped pool (always orthogonal AND with parent queue tabs)
+  const lensScopedItems = useMemo(() => {
+    if (effectiveLensValue === 'all') return cleanActive;
+    if (effectiveLensValue.startsWith('preset:')) {
+      const presetId = effectiveLensValue.slice(7);
+      const preset = profiles.find((p) => p.id === presetId);
+      return preset ? cleanActive.filter((i) => matchesSearchProfile(i, preset)) : cleanActive;
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
-  }, [items]);
+    const channelId = effectiveLensValue.slice(9) as OfficialChannelId;
+    switch (channelId) {
+      case 'p10_bargains':
+        return cleanActive.filter((i) => (i.evaluation.p10DiscountPct ?? -99) >= 5);
+      case 'kanto_core':
+        return cleanActive.filter((i) => KANTO_CORE_PREFS.has(i.prefecture));
+      case 'invest_apartment':
+        return cleanActive.filter((i) => i.propertyType === 'invest_apartment');
+      case 'high_yield_vintage':
+        return cleanActive.filter((i) => (i.grossYieldPct ?? 0) >= 8.5);
+      default:
+        return cleanActive;
+    }
+  }, [cleanActive, effectiveLensValue, profiles]);
 
-  const isDailyPicksView =
-    !ownerInboxBox &&
-    ((isOwner && ownerTab === 'daily_picks') ||
-      (!isOwner && publicTab === 'daily_picks') ||
-      (activeChannel.type === 'official' && activeChannel.id === 'daily_picks'));
-
-  // Filter items according to role, active channel, split tab, and temp filters
-  const filteredItems = useMemo(() => {
-    // 1. Role visibility baseline: Guest & Member NEVER see anomalous quarantined records
-    let list = items.filter((i) => i.isPublished);
-    if (!isOwner) {
-      list = list.filter((i) => !i.isAnomaly);
-    } else if (ownerInboxBox) {
-      list = list.filter((i) => !i.isAnomaly && i.triage.status === ownerInboxBox);
-    } else {
-      if (ownerTab === 'quarantined') {
-        list = list.filter((i) => i.isAnomaly);
-      } else {
-        list = list.filter((i) => !i.isAnomaly);
-        if (ownerTab === 'daily_picks') {
-          list = list.filter((i) => i.isDailyPick);
-        } else if (ownerTab === 'unreviewed') {
-          list = list.filter((i) => i.triage.status === 'unreviewed');
-        } else if (ownerTab === 'price_drops') {
-          list = list.filter((i) => i.priceDropCount > 0);
-        } else if (ownerTab === 'near_pass') {
-          list = list.filter((i) => i.qualificationTier === 'near_pass');
-        }
+  // Counts per prefecture (for 47-prefecture JIS-ordered select)
+  const prefCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const i of lensScopedItems) {
+      if (i.prefecture) {
+        map.set(i.prefecture, (map.get(i.prefecture) ?? 0) + 1);
       }
     }
+    return map;
+  }, [lensScopedItems]);
 
-    // 2. Public/Member tab filtering
-    if (!isOwner) {
+  const isDailyPicksView =
+    (isOwner && ownerTab === 'daily_picks') || (!isOwner && publicTab === 'daily_picks');
+
+  // Tab badge counts (reflect active condition lens so counts always match list)
+  const ownerTabCounts = useMemo(
+    () => ({
+      daily_picks: lensScopedItems.filter((i) => i.isDailyPick).length,
+      unreviewed: lensScopedItems.filter((i) => i.triage.status === 'unreviewed').length,
+      price_drops: lensScopedItems.filter((i) => i.priceDropCount > 0).length,
+      near_pass: lensScopedItems.filter((i) => i.qualificationTier === 'near_pass').length,
+    }),
+    [lensScopedItems]
+  );
+
+  const publicTabCounts = useMemo(
+    () => ({
+      daily_picks: lensScopedItems.filter((i) => i.isDailyPick).length,
+      all: lensScopedItems.length,
+      new: lensScopedItems.filter((i) => (i.daysOnMarket ?? 99) <= 7).length,
+      price_drops: lensScopedItems.filter((i) => i.priceDropCount > 0).length,
+      favorites: lensScopedItems.filter((i) => favorites.includes(i.id)).length,
+    }),
+    [lensScopedItems, favorites]
+  );
+
+  // Filter items according to parent queue tab AND child condition lens AND secondary filters
+  const filteredItems = useMemo(() => {
+    let list = lensScopedItems;
+
+    // 1. Parent Queue Tab
+    if (isOwner) {
+      if (ownerTab === 'daily_picks') {
+        list = list.filter((i) => i.isDailyPick);
+      } else if (ownerTab === 'unreviewed') {
+        list = list.filter((i) => i.triage.status === 'unreviewed');
+      } else if (ownerTab === 'price_drops') {
+        list = list.filter((i) => i.priceDropCount > 0);
+      } else if (ownerTab === 'near_pass') {
+        list = list.filter((i) => i.qualificationTier === 'near_pass');
+      }
+    } else {
       if (publicTab === 'daily_picks') {
         list = list.filter((i) => i.isDailyPick);
       } else if (publicTab === 'new') {
@@ -328,68 +418,20 @@ function HybridDailyFeedContent() {
       }
     }
 
-    // 3. Sidebar / Mobile Channel filtering (unless viewing Owner quarantine or specific triage box)
-    if (!(isOwner && (ownerInboxBox || ownerTab === 'quarantined'))) {
-      if (activeChannel.type === 'preset') {
-        const preset = profiles.find((p) => p.id === activeChannel.id);
-        if (preset) {
-          list = list.filter((i) => {
-            if (
-              preset.constraints.prefectures.length > 0 &&
-              !preset.constraints.prefectures.includes(i.prefecture)
-            ) {
-              return false;
-            }
-            if (preset.constraints.maxPriceMan > 0 && i.priceMan > preset.constraints.maxPriceMan) {
-              return false;
-            }
-            if (
-              preset.constraints.maxWalkMin &&
-              i.walkMin !== null &&
-              i.walkMin > preset.constraints.maxWalkMin
-            ) {
-              return false;
-            }
-            return true;
-          });
-        }
-      } else {
-        switch (activeChannel.id) {
-          case 'daily_picks':
-            list = list.filter((i) => i.isDailyPick);
-            break;
-          case 'p10_bargains':
-            list = list.filter((i) => (i.evaluation.p10DiscountPct ?? -99) >= 5);
-            break;
-          case 'price_drops':
-            list = list.filter((i) => i.priceDropCount > 0);
-            break;
-          case 'kanto_core':
-            list = list.filter((i) =>
-              ['東京都', '神奈川県', '埼玉県', '千葉県'].includes(i.prefecture)
-            );
-            break;
-          case 'invest_apartment':
-            list = list.filter((i) => i.propertyType === 'invest_apartment');
-            break;
-          case 'high_yield_vintage':
-            list = list.filter((i) => (i.grossYieldPct ?? 0) >= 8.5);
-            break;
-          default:
-            break;
-        }
-      }
-    }
-
-    // 4. Temporary inline filters
+    // 2. Secondary inline filters
     if (prefFilter !== 'all') {
       list = list.filter((i) => i.prefecture === prefFilter);
     }
     if (categoryFilter !== 'all') {
       list = list.filter((i) => i.propertyType === categoryFilter);
     }
+    if (isOwner && saOnly) {
+      list = list.filter((i) =>
+        ['S', 'AAA', 'AA', 'A'].includes(String(i.evaluation.investmentRating ?? ''))
+      );
+    }
 
-    // 5. Sort
+    // 3. Sort
     return [...list].sort((a, b) => {
       if (sortBy === 'notified_desc') {
         const ta = a.slackNotifiedAt ? Date.parse(a.slackNotifiedAt) : 0;
@@ -403,16 +445,14 @@ function HybridDailyFeedContent() {
       return (b.evaluation.p10DiscountPct ?? -999) - (a.evaluation.p10DiscountPct ?? -999);
     });
   }, [
-    items,
+    lensScopedItems,
     isOwner,
-    ownerInboxBox,
     ownerTab,
     publicTab,
     favorites,
-    activeChannel,
-    profiles,
     prefFilter,
     categoryFilter,
+    saOnly,
     sortBy,
   ]);
 
@@ -470,24 +510,20 @@ function HybridDailyFeedContent() {
     return filteredItems[0] ?? null;
   }, [filteredItems, selectedId]);
 
-  // Briefing KPIs
-  const cleanActive = useMemo(() => items.filter((i) => !i.isAnomaly && i.isPublished), [items]);
-  const dailyPicksActive = useMemo(() => cleanActive.filter((i) => i.isDailyPick), [cleanActive]);
-  const dailyPicksCount = summary.dailyPicksCount ?? dailyPicksActive.length;
-  const todayDailyPicksCount = summary.todayDailyPicksCount ?? 0;
-  const latestSlackSyncLabel = formatJstTime(summary.latestSlackNotifiedAt);
-  const highRatingDailyCount = useMemo(
-    () =>
-      dailyPicksActive.filter((i) =>
-        ['S', 'AAA', 'AA', 'A'].includes(String(i.evaluation.investmentRating ?? ''))
-      ).length,
-    [dailyPicksActive]
-  );
-  const topP10Count = useMemo(
-    () => cleanActive.filter((i) => (i.evaluation.p10DiscountPct ?? 0) >= 8).length,
-    [cleanActive]
-  );
-  const delistedCount = useMemo(() => items.filter((i) => !i.isPublished).length, [items]);
+  const activeLensLabel = useMemo(() => {
+    if (effectiveLensValue === 'all') return 'すべて';
+    if (effectiveLensValue.startsWith('preset:')) {
+      const p = profiles.find((x) => x.id === effectiveLensValue.slice(7));
+      return p ? `★ ${p.name}` : 'すべて';
+    }
+    const ch = OFFICIAL_LENS_CHANNELS.find((c) => c.id === effectiveLensValue.slice(9));
+    return ch ? ch.label : 'すべて';
+  }, [effectiveLensValue, profiles]);
+
+  const extraFilterCount =
+    (prefFilter !== 'all' ? 1 : 0) +
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (isOwner && saOnly ? 1 : 0);
 
   const handleSelectCard = (item: ViewerPropertyItem, openSheetOnMobile = false) => {
     setSelectedId(item.id);
@@ -1219,13 +1255,6 @@ function HybridDailyFeedContent() {
     );
   };
 
-  let briefingTitle = '本日の市況ブリーフィング';
-  if (isDailyPicksView) {
-    briefingTitle = '本日の日次割安ピックアップ';
-  } else if (isOwner) {
-    briefingTitle = '本日のオーナー朝ブリーフィング';
-  }
-
   const renderFeedBody = () => {
     if (loadingFeed && items.length === 0) {
       return (
@@ -1247,14 +1276,14 @@ function HybridDailyFeedContent() {
             onClick={() => {
               setPrefFilter('all');
               setCategoryFilter('all');
+              setSaOnly(false);
               setActiveChannel({ type: 'official', id: 'all' });
-              setOwnerInboxBox(null);
               setPublicTab('all');
               setOwnerTab('unreviewed');
             }}
             className="min-h-[44px] px-4 rounded-lg bg-[#00428c] text-white text-[14px] font-bold cursor-pointer"
           >
-            すべての公開物件を表示
+            条件を解除してすべて表示
           </button>
         </div>
       );
@@ -1276,295 +1305,300 @@ function HybridDailyFeedContent() {
     );
   };
 
-  return (
-    <div className="space-y-3">
-      {/* Mobile Horizontal Scrollable Channel Chips (Screens 03 & 04) */}
-      <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-        {!isGuest &&
-          profiles.map((p) => {
-            const active =
-              !ownerInboxBox && activeChannel.type === 'preset' && activeChannel.id === p.id;
+  const ownerTabDefs: Array<{ id: OwnerFeedTab; label: string; count: number }> = [
+    { id: 'daily_picks', label: '日次割安', count: ownerTabCounts.daily_picks },
+    { id: 'unreviewed', label: '未確認', count: ownerTabCounts.unreviewed },
+    { id: 'price_drops', label: '値下げ', count: ownerTabCounts.price_drops },
+    { id: 'near_pass', label: '指値準合格', count: ownerTabCounts.near_pass },
+  ];
+
+  const publicTabDefs: Array<{ id: PublicFeedTab; label: string; count: number }> = [
+    { id: 'daily_picks', label: '日次割安', count: publicTabCounts.daily_picks },
+    { id: 'all', label: 'すべて', count: publicTabCounts.all },
+    { id: 'new', label: '新着', count: publicTabCounts.new },
+    { id: 'price_drops', label: '値下げ', count: publicTabCounts.price_drops },
+    ...(role === 'member'
+      ? ([{ id: 'favorites', label: 'お気に入り', count: publicTabCounts.favorites }] as const)
+      : []),
+  ];
+
+  const activeParentLabel = isOwner
+    ? (ownerTabDefs.find((t) => t.id === ownerTab)?.label ?? '日次割安')
+    : (publicTabDefs.find((t) => t.id === publicTab)?.label ?? '日次割安');
+
+  const activeFormulaParts: string[] = [activeParentLabel];
+  if (effectiveLensValue !== 'all') activeFormulaParts.push(activeLensLabel);
+  if (prefFilter !== 'all') activeFormulaParts.push(prefFilter);
+  if (categoryFilter !== 'all') {
+    activeFormulaParts.push(
+      PROPERTY_CATEGORY_LABELS[categoryFilter as PropertyCategory] || categoryFilter
+    );
+  }
+  if (isOwner && saOnly) activeFormulaParts.push('AI S/A');
+
+  const renderPrefectureOptions = () => (
+    <>
+      <option value="all">全エリア</option>
+      {PREFECTURE_REGION_GROUPS.map((group) => (
+        <optgroup key={group.region} label={group.region}>
+          {group.prefectures.map((pref) => {
+            const count = prefCountMap.get(pref) ?? 0;
             return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setActiveChannel({ type: 'preset', id: p.id });
-                  setOwnerInboxBox(null);
-                }}
-                className={`min-h-[44px] px-3.5 rounded-full text-[13px] font-bold whitespace-nowrap shrink-0 border cursor-pointer ${
-                  active
-                    ? 'bg-[#dcf0ff] border-[#0066be] text-[#00428c]'
-                    : 'bg-white border-[#949494] text-[#1a1a1a]'
-                }`}
-              >
-                ★ {p.name}
-              </button>
+              <option key={pref} value={pref}>
+                {count > 0 ? `${pref} (${count})` : pref}
+              </option>
             );
           })}
-        {MOBILE_CHANNELS.map((ch) => {
-          const active =
-            !ownerInboxBox && activeChannel.type === 'official' && activeChannel.id === ch.id;
-          return (
-            <button
-              key={ch.id}
-              type="button"
-              onClick={() => {
-                setActiveChannel({ type: 'official', id: ch.id });
-                setOwnerInboxBox(null);
-              }}
-              className={`min-h-[44px] px-3.5 rounded-full text-[13px] font-bold whitespace-nowrap shrink-0 border cursor-pointer ${
-                active
-                  ? 'bg-[#00428c] border-[#00428c] text-white'
-                  : 'bg-white border-[#949494] text-[#1a1a1a]'
-              }`}
-            >
-              {ch.label}
-            </button>
-          );
-        })}
-      </div>
+        </optgroup>
+      ))}
+    </>
+  );
 
-      {/* Collapsible 30-Second Morning Briefing Card (DADS bordered #7f7f7f) */}
-      <section className="bg-white border border-[#7f7f7f] rounded-lg overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setBriefingOpen((v) => !v)}
-          className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#f2f2f2]/60 cursor-pointer"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <Sparkles
-              className={`w-4 h-4 shrink-0 ${isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'}`}
-            />
-            <span className="text-[15px] font-bold text-[#1a1a1a] truncate">
-              {briefingTitle}
-            </span>
-            {latestSlackSyncLabel && (
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold es-numeric border ${
-                  isOwner
-                    ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
-                    : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
-                }`}
-              >
-                Slack同期 {latestSlackSyncLabel}
-              </span>
-            )}
-            <span className="hidden sm:inline text-[13px] text-[#4d4d4d] es-numeric">
-              本日配信 {todayDailyPicksCount}件 · 累計日次割安 {dailyPicksCount}件 · 値下げ{' '}
-              {summary.priceDroppedCount}件
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1 text-[13px] font-bold text-[#4d4d4d] shrink-0">
-            <span>{briefingOpen ? '折りたたむ' : '展開'}</span>
-            {briefingOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </span>
-        </button>
+  const lensSelectClass =
+    effectiveLensValue === 'all'
+      ? 'bg-white border-[#4d4d4d] text-[#1a1a1a]'
+      : effectiveLensValue.startsWith('preset:')
+      ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
+      : 'bg-[#dcf0ff] border-[#0066be] text-[#00428c]';
 
-        {briefingOpen && (
-          <div className="px-4 pb-3.5 pt-2 border-t border-[#949494] grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div
-              className={`rounded-lg border p-2.5 ${
-                isOwner
-                  ? 'bg-[#f1eafa] border-[#6f23d0]'
-                  : 'bg-[#f0f9ff] border-[#0066be]'
-              }`}
-            >
-              <div
-                className={`text-[12px] font-bold ${
-                  isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
-                }`}
-              >
-                本日配信（日次割安）
-              </div>
-              <div
-                className={`text-[20px] font-bold es-numeric mt-0.5 ${
-                  isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
-                }`}
-              >
-                {todayDailyPicksCount}件
-              </div>
-            </div>
-            <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-2.5">
-              <div className="text-[12px] text-[#115a36] font-bold">AI評価 S / A 候補</div>
-              <div className="text-[20px] font-bold text-[#115a36] es-numeric mt-0.5">
-                {highRatingDailyCount > 0 ? highRatingDailyCount : topP10Count}件
-              </div>
-            </div>
-            <div className="rounded-lg bg-[#fbf5e0] border border-[#927200] p-2.5">
-              <div className="text-[12px] text-[#8b3200] font-bold">値下げ速報</div>
-              <div className="text-[20px] font-bold text-[#8b3200] es-numeric mt-0.5">
-                {summary.priceDroppedCount}件
-              </div>
-            </div>
-            <div
-              className={`rounded-lg border p-2.5 ${
-                isOwner
-                  ? 'bg-[#fdeeee] border-[#ce0000]'
-                  : 'bg-[#f2f2f2] border-[#949494]'
-              }`}
-            >
-              <div
-                className={`text-[12px] font-bold ${
-                  isOwner ? 'text-[#a90000]' : 'text-[#4d4d4d]'
-                }`}
-              >
-                {isOwner ? '異常値隔離（Quarantine）' : '昨日成約・掲載終了'}
-              </div>
-              <div
-                className={`text-[20px] font-bold es-numeric mt-0.5 ${
-                  isOwner ? 'text-[#a90000]' : 'text-[#1a1a1a]'
-                }`}
-              >
-                {isOwner ? summary.quarantinedAnomalyCount : delistedCount}件
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
+  return (
+    <div className="space-y-3">
       {/* Main 2-Pane Split (Center Daily Feed + Desktop Fixed 420px Right Detail Pane) */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-4 items-start">
-        {/* CENTER COLUMN: Split Inbox Tabs + Temp Filter Toolbar + Day-Grouped Feed */}
+        {/* CENTER COLUMN: 2-Tier Control Bar (Parent Queue Tabs x Child Unified Lens/Filter Bar) + Feed */}
         <div className="space-y-3 min-w-0">
-          {/* Split Inbox Tabs (>= 44px height) — Role-strict lanes */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {isOwner ? (
-              ownerInboxBox ? (
-                <div className="flex items-center gap-2">
-                  <span className="min-h-[44px] px-4 rounded-full bg-[#5109ad] text-white text-[14px] font-bold inline-flex items-center">
-                    トリアージ箱: {ownerInboxBox === 'unreviewed' ? '未確認' : ownerInboxBox === 'shortlisted' ? '検討中' : ownerInboxBox === 'watching' ? '値下げ待ち' : '見送り'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setOwnerInboxBox(null)}
-                    className="min-h-[44px] px-3 rounded-full border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a] cursor-pointer"
-                  >
-                    Split Inboxへ戻る
-                  </button>
-                </div>
-              ) : (
-                (
-                  [
-                    { id: 'daily_picks', label: '日次割安ピックアップ', count: dailyPicksCount },
-                    { id: 'unreviewed', label: '全物件・未確認', count: summary.unreviewedCount },
-                    { id: 'price_drops', label: '値下げ速報', count: summary.priceDroppedCount },
-                    { id: 'near_pass', label: '指値準合格', count: summary.nearPassCount },
-                    {
-                      id: 'quarantined',
-                      label: '異常値隔離',
-                      count: summary.quarantinedAnomalyCount,
-                    },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setOwnerTab(t.id);
-                      if (t.id === 'daily_picks') {
-                        setActiveChannel({ type: 'official', id: 'daily_picks' });
-                      } else if (
-                        activeChannel.type === 'official' &&
-                        activeChannel.id === 'daily_picks'
-                      ) {
-                        setActiveChannel({ type: 'official', id: 'all' });
-                      }
-                    }}
-                    className={`min-h-[44px] px-4 rounded-full text-[14px] font-bold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 cursor-pointer ${
-                      ownerTab === t.id
-                        ? t.id === 'quarantined'
-                          ? 'bg-[#a90000] border-[#a90000] text-white'
-                          : 'bg-[#5109ad] border-[#5109ad] text-white'
-                        : 'bg-white border-[#7f7f7f] text-[#1a1a1a] hover:bg-[#f2f2f2]'
-                    }`}
-                  >
-                    <span>{t.label}</span>
-                    <span className="es-numeric text-[12px]">({t.count})</span>
-                  </button>
-                ))
-              )
-            ) : (
-              (
-                [
-                  { id: 'daily_picks', label: `日次割安ピックアップ (${dailyPicksCount})` },
-                  { id: 'all', label: 'すべて' },
-                  { id: 'new', label: '新着' },
-                  { id: 'price_drops', label: '値下げ速報' },
-                  ...(role === 'member'
-                    ? ([{ id: 'favorites', label: `お気に入り (${favorites.length})` }] as const)
-                    : []),
-                ] as Array<{ id: PublicFeedTab; label: string }>
-              ).map((t) => (
+          <div className="bg-white border border-[#7f7f7f] rounded-lg overflow-hidden">
+            {/* TIER 1 (PARENT): Exclusive Underline Queue Tabs */}
+            <div
+              role="tablist"
+              aria-label={isOwner ? 'オーナー仕分けキュー' : '公開フィード切替'}
+              className={`grid border-b border-[#7f7f7f] bg-white ${
+                isOwner
+                  ? 'grid-cols-4'
+                  : publicTabDefs.length === 5
+                  ? 'grid-cols-5'
+                  : 'grid-cols-4'
+              }`}
+            >
+              {isOwner
+                ? ownerTabDefs.map((t) => {
+                    const active = ownerTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setOwnerTab(t.id)}
+                        className={`min-h-[48px] px-1.5 border-b-[3px] flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 text-[12px] sm:text-[13px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#5109ad] text-[#5109ad] bg-[#f1eafa]/45'
+                            : 'border-transparent text-[#4d4d4d] hover:bg-[#f2f2f2]'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap leading-tight">{t.label}</span>
+                        <span className="es-numeric text-[11px] sm:text-[12px] opacity-90 leading-tight">
+                          ({t.count})
+                        </span>
+                      </button>
+                    );
+                  })
+                : publicTabDefs.map((t) => {
+                    const active = publicTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPublicTab(t.id)}
+                        className={`min-h-[48px] px-1.5 border-b-[3px] flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 text-[12px] sm:text-[13px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#00428c] text-[#00428c] bg-[#f0f9ff]'
+                            : 'border-transparent text-[#4d4d4d] hover:bg-[#f2f2f2]'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap leading-tight">{t.label}</span>
+                        <span className="es-numeric text-[11px] sm:text-[12px] opacity-90 leading-tight">
+                          ({t.count})
+                        </span>
+                      </button>
+                    );
+                  })}
+            </div>
+
+            {/* TIER 2 (CHILD): Unified Condition Lens (My Presets + Official 4 Channels) + Secondary Filters + Sort */}
+            <div className="bg-[#f7f7f7] p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Unified Condition Lens Select (Always orthogonal AND with Parent Tab) */}
+                <select
+                  aria-label="条件レンズ"
+                  value={effectiveLensValue}
+                  onChange={(e) => handleLensChange(e.target.value)}
+                  className={`min-h-[44px] px-2.5 rounded-lg border text-[13px] font-bold cursor-pointer flex-1 min-w-[150px] sm:flex-none sm:max-w-[260px] truncate ${lensSelectClass}`}
+                >
+                  <option value="all">{isGuest ? '公式チャンネル: すべて' : '条件: すべて'}</option>
+                  {!isGuest && profiles.length > 0 && (
+                    <optgroup label="マイ条件（計算基準連動）">
+                      {profiles.map((p) => (
+                        <option key={p.id} value={`preset:${p.id}`}>
+                          ★ {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="公式チャンネル">
+                    {OFFICIAL_LENS_CHANNELS.map((ch) => (
+                      <option key={ch.id} value={`official:${ch.id}`}>
+                        {ch.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+
+                {/* Desktop Inline Secondary Filters (47 Prefectures JIS Order, Category, AI S/A) */}
+                <select
+                  aria-label="エリア絞り込み"
+                  value={prefFilter}
+                  onChange={(e) => setPrefFilter(e.target.value)}
+                  className="hidden sm:block min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a] cursor-pointer"
+                >
+                  {renderPrefectureOptions()}
+                </select>
+
+                <select
+                  aria-label="物件種別絞り込み"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="hidden sm:block min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a] cursor-pointer"
+                >
+                  <option value="all">全種別</option>
+                  {Object.entries(PROPERTY_CATEGORY_LABELS).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+
+                {isOwner && (
+                  <label className="hidden sm:inline-flex min-h-[44px] px-2.5 rounded-lg border border-[#1d8b56] bg-[#e6f5ec] items-center gap-1.5 text-[13px] font-bold text-[#115a36] cursor-pointer whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={saOnly}
+                      onChange={(e) => setSaOnly(e.target.checked)}
+                      className="w-4 h-4 accent-[#115a36] cursor-pointer"
+                    />
+                    <span>AI S/Aのみ</span>
+                  </label>
+                )}
+
+                {/* Mobile Compact Filter Drawer Trigger */}
                 <button
-                  key={t.id}
                   type="button"
-                  onClick={() => {
-                    setPublicTab(t.id);
-                    if (t.id === 'daily_picks') {
-                      setActiveChannel({ type: 'official', id: 'daily_picks' });
-                    } else if (
-                      activeChannel.type === 'official' &&
-                      activeChannel.id === 'daily_picks'
-                    ) {
-                      setActiveChannel({ type: 'official', id: 'all' });
-                    }
-                  }}
-                  className={`min-h-[44px] px-4 rounded-full text-[14px] font-bold whitespace-nowrap shrink-0 border cursor-pointer ${
-                    publicTab === t.id
-                      ? 'bg-[#00428c] border-[#00428c] text-white'
-                      : 'bg-white border-[#7f7f7f] text-[#1a1a1a] hover:bg-[#f0f9ff]'
+                  onClick={() => setMobileFilterOpen((v) => !v)}
+                  aria-expanded={mobileFilterOpen}
+                  className={`sm:hidden min-h-[44px] px-2.5 rounded-lg border text-[13px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                    extraFilterCount > 0
+                      ? 'bg-[#dcf0ff] border-[#0066be] text-[#00428c]'
+                      : 'bg-white border-[#4d4d4d] text-[#1a1a1a]'
                   }`}
                 >
-                  {t.label}
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>{extraFilterCount > 0 ? `絞込(${extraFilterCount})` : '絞込'}</span>
                 </button>
-              ))
-            )}
-          </div>
 
-          {/* Temporary Filter Bar & Density Switcher */}
-          <div className="bg-white border border-[#7f7f7f] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="エリア絞り込み"
-                value={prefFilter}
-                onChange={(e) => setPrefFilter(e.target.value)}
-                className="min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
-              >
-                <option value="all">全エリア</option>
-                {availablePrefs.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+                {/* Sort Select */}
+                <select
+                  aria-label="並び替え"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortKey)}
+                  className="min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a] cursor-pointer sm:ml-auto shrink-0"
+                >
+                  <option value="notified_desc">配信日順</option>
+                  <option value="p10_desc">P10割安度順</option>
+                  <option value="price_asc">価格が安い順</option>
+                  <option value="yield_desc">表面利回り順</option>
+                  <option value="newest">掲載新着順</option>
+                </select>
+              </div>
 
-              <select
-                aria-label="物件種別絞り込み"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
-              >
-                <option value="all">全種別</option>
-                {Object.entries(PROPERTY_CATEGORY_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              {/* Mobile Collapsible Secondary Filter Panel */}
+              {mobileFilterOpen && (
+                <div className="sm:hidden bg-white border border-[#7f7f7f] rounded-lg p-3 space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 block">
+                      <span className="text-[11px] font-bold text-[#4d4d4d]">エリア（47都道府県）</span>
+                      <select
+                        aria-label="モバイルエリア絞り込み"
+                        value={prefFilter}
+                        onChange={(e) => setPrefFilter(e.target.value)}
+                        className="w-full min-h-[44px] px-2 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
+                      >
+                        {renderPrefectureOptions()}
+                      </select>
+                    </label>
+                    <label className="space-y-1 block">
+                      <span className="text-[11px] font-bold text-[#4d4d4d]">物件種別</span>
+                      <select
+                        aria-label="モバイル物件種別絞り込み"
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                        className="w-full min-h-[44px] px-2 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
+                      >
+                        <option value="all">全種別</option>
+                        {Object.entries(PROPERTY_CATEGORY_LABELS).map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
-              <select
-                aria-label="並び替え"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortKey)}
-                className="min-h-[44px] px-2.5 rounded-lg border border-[#4d4d4d] bg-white text-[13px] font-bold text-[#1a1a1a]"
-              >
-                <option value="notified_desc">配信日新しい順</option>
-                <option value="p10_desc">P10割安度順</option>
-                <option value="price_asc">価格が安い順</option>
-                <option value="yield_desc">表面利回り順</option>
-                <option value="newest">掲載新着順</option>
-              </select>
+                  {isOwner && (
+                    <label className="min-h-[44px] px-3 rounded-lg border border-[#1d8b56] bg-[#e6f5ec] flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-[13px] font-bold text-[#115a36]">
+                        AI評価 S / A 候補のみ
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={saOnly}
+                        onChange={(e) => setSaOnly(e.target.checked)}
+                        className="w-5 h-5 accent-[#115a36] cursor-pointer"
+                      />
+                    </label>
+                  )}
+
+                  <div className="flex items-center justify-between text-[12px] text-[#4d4d4d]">
+                    <span>親タブ × 条件レンズにAND適用</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrefFilter('all');
+                        setCategoryFilter('all');
+                        setSaOnly(false);
+                      }}
+                      className="es-link font-bold cursor-pointer"
+                    >
+                      クリア
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Active Condition Formula Bar */}
+              <div className="flex items-center justify-between gap-2 text-[12px] text-[#4d4d4d] px-0.5 es-numeric">
+                <span className="truncate">
+                  表示: <strong className="text-[#1a1a1a]">{activeFormulaParts.join(' × ')}</strong>
+                  {isOwner && (
+                    <span className="hidden sm:inline text-[#666666]">
+                      {' '}
+                      · 計算基準: {activeProfile.name}
+                    </span>
+                  )}
+                </span>
+                <span className="font-bold text-[#1a1a1a] shrink-0">{filteredItems.length}件</span>
+              </div>
             </div>
           </div>
 

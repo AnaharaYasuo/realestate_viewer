@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Activity } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
 import AllowlistAdminView from '@/components/AllowlistAdminView';
@@ -12,6 +12,20 @@ import type { PropertiesApiMeta } from '@/types/realestate';
 
 type AdminSection = 'mode_and_anomalies' | 'allowlist' | 'integration';
 
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+function formatJstTimestamp(iso: string | null | undefined): string {
+  if (!iso) return '未同期';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '未同期';
+  const d = new Date(ms + JST_OFFSET_MS);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mi = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
 export default function AdminSettingsPage() {
   const {
     isOwner,
@@ -20,6 +34,7 @@ export default function AdminSettingsPage() {
     apiMode,
     setApiMode,
     items,
+    summary,
     syncedAt,
     usedFallbackMock,
     feedNotice,
@@ -30,6 +45,22 @@ export default function AdminSettingsPage() {
   const [section, setSection] = useState<AdminSection>('mode_and_anomalies');
 
   const quarantinedItems = useMemo(() => items.filter((i) => i.isAnomaly), [items]);
+  const cleanActiveItems = useMemo(() => items.filter((i) => !i.isAnomaly && i.isPublished), [items]);
+  const dailyPicksActive = useMemo(() => cleanActiveItems.filter((i) => i.isDailyPick), [cleanActiveItems]);
+  const highRatingDailyCount = useMemo(
+    () =>
+      dailyPicksActive.filter((i) =>
+        ['S', 'AAA', 'AA', 'A'].includes(String(i.evaluation.investmentRating ?? ''))
+      ).length,
+    [dailyPicksActive]
+  );
+  const topP10Count = useMemo(
+    () => cleanActiveItems.filter((i) => (i.evaluation.p10DiscountPct ?? 0) >= 8).length,
+    [cleanActiveItems]
+  );
+  const dailyPicksCount = summary.dailyPicksCount ?? dailyPicksActive.length;
+  const todayDailyPicksCount = summary.todayDailyPicksCount ?? 0;
+  const latestSyncLabel = formatJstTimestamp(summary.latestSlackNotifiedAt || syncedAt);
 
   if (!isOwner) {
     return <OwnerOnlyGuard featureName="システム・管理者設定" />;
@@ -67,7 +98,7 @@ export default function AdminSettingsPage() {
         <div className="flex items-center gap-1.5 max-w-full overflow-x-auto">
           {(
             [
-              { id: 'mode_and_anomalies', label: `APIモード・異常値 (${quarantinedItems.length})` },
+              { id: 'mode_and_anomalies', label: `運用ヘルス・異常値 (${quarantinedItems.length})` },
               { id: 'allowlist', label: '閲覧アカウント管理' },
               { id: 'integration', label: '既存構成・API連携' },
             ] as const
@@ -90,6 +121,72 @@ export default function AdminSettingsPage() {
 
       {section === 'mode_and_anomalies' && (
         <div className="space-y-4">
+          {/* Operations Health Dashboard (Relocated from /triage Morning Briefing) */}
+          <section className="es-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#949494] flex flex-wrap items-center justify-between gap-2 bg-[#f7f7f7]">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#5109ad] shrink-0" aria-hidden="true" />
+                <h2 className="text-[15px] font-bold text-[#1a1a1a]">
+                  本日のクロール・配信ヘルス
+                </h2>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  apiMode === 'live' && !usedFallbackMock && !feedNotice
+                    ? 'bg-[#e6f5ec] border-[#1d8b56] text-[#115a36]'
+                    : 'bg-[#fbf5e0] border-[#927200] text-[#8b3200]'
+                }`}
+              >
+                {apiMode === 'live' && !usedFallbackMock && !feedNotice ? '本番 API 正常' : 'モック / 注意'}
+              </span>
+            </div>
+
+            <div className="p-4 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="rounded-lg bg-[#f2f2f2] border border-[#7f7f7f] p-3">
+                <div className="text-[12px] font-bold text-[#4d4d4d]">最終同期時刻</div>
+                <div className="text-[18px] font-bold text-[#1a1a1a] es-numeric mt-0.5">
+                  {latestSyncLabel}
+                </div>
+                <div className="text-[11px] text-[#4d4d4d] mt-0.5">
+                  {summary.latestSlackNotifiedAt ? 'Slack配信バッチ同期' : 'フィード最終取得'}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[#f1eafa] border border-[#6f23d0] p-3">
+                <div className="text-[12px] font-bold text-[#5109ad]">本日配信（日次割安）</div>
+                <div className="text-[20px] font-bold text-[#5109ad] es-numeric mt-0.5">
+                  {todayDailyPicksCount}件
+                </div>
+                <div className="text-[11px] text-[#5109ad] es-numeric mt-0.5">
+                  累計ピックアップ {dailyPicksCount}件
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[#e6f5ec] border border-[#1d8b56] p-3">
+                <div className="text-[12px] font-bold text-[#115a36]">AI評価 S / A 候補</div>
+                <div className="text-[20px] font-bold text-[#115a36] es-numeric mt-0.5">
+                  {highRatingDailyCount > 0 ? highRatingDailyCount : topP10Count}件
+                </div>
+                <div className="text-[11px] text-[#115a36] es-numeric mt-0.5">
+                  有効掲載 {cleanActiveItems.length}件 · 値下げ {summary.priceDroppedCount}件
+                </div>
+              </div>
+
+              <a
+                href="#anomalies"
+                className="rounded-lg bg-[#fdeeee] border border-[#ce0000] p-3 block hover:opacity-90 transition-opacity"
+              >
+                <div className="text-[12px] font-bold text-[#a90000]">異常値隔離（Quarantine）</div>
+                <div className="text-[20px] font-bold text-[#a90000] es-numeric mt-0.5">
+                  {quarantinedItems.length}件
+                </div>
+                <div className="text-[11px] text-[#a90000] underline mt-0.5">
+                  閾値・隔離ログを確認 ↓
+                </div>
+              </a>
+            </div>
+          </section>
+
           <section className="es-card p-5 space-y-4">
             <div>
               <h2 className="text-[16px] font-bold text-[#1a1a1a]">
