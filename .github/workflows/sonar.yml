@@ -78,7 +78,7 @@ jobs:
 
       - name: SonarCloud Scan
         if: env.APP_CHANGED == 'true' && env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v9
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9
         with:
           args: >
             "-Dsonar.sourceEncoding=UTF-8"
