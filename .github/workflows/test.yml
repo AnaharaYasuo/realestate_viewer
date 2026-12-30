@@ -6,6 +6,10 @@ on:
   push:
     branches: [ production ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   pull-requests: read
@@ -61,10 +65,73 @@ jobs:
       - name: Run CI governance unit tests
         run: python3 -m unittest discover -s tests/ci -v
 
+  wait-for-ahead-pr:
+    name: Wait for Ahead PR
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'master' && needs.changes.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Wait for active earlier PRs targeting master
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const currentNumber = pr.number;
+            const initialBaseSha = pr.base.sha;
+            const maxWaitMs = 20 * 60 * 1000;
+            const pollMs = 30 * 1000;
+            const activeWindowMs = 15 * 60 * 1000;
+            const start = Date.now();
+            let waited = false;
+
+            while (Date.now() - start < maxWaitMs) {
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                base: 'master',
+                per_page: 100,
+              });
+              const now = Date.now();
+              const ahead = openPrs.filter((p) => {
+                if (p.number >= currentNumber || p.draft) return false;
+                const login = (p.user && p.user.login) || '';
+                if (login.endsWith('[bot]')) return false;
+                const updatedAt = Date.parse(p.updated_at || p.created_at || '');
+                return !Number.isNaN(updatedAt) && (now - updatedAt) <= activeWindowMs;
+              });
+              if (ahead.length === 0) {
+                break;
+              }
+              waited = true;
+              const nums = ahead.map((p) => `#${p.number}`).join(', ');
+              core.info(`⏳ 先行PR (${nums}) の完了・マージを待機中... (${Math.round((now - start) / 1000)}s 経過)`);
+              await new Promise((r) => setTimeout(r, pollMs));
+            }
+
+            if (waited) {
+              const { data: masterRef } = await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: 'heads/master',
+              });
+              if (masterRef.object.sha !== initialBaseSha) {
+                core.setFailed(
+                  `先行PRが master にマージされました (${initialBaseSha.slice(0, 7)} -> ${masterRef.object.sha.slice(0, 7)})。` +
+                  `無駄なテスト実行を防ぐためここで停止します。最新 master を取り込んで（Update branch / rebase）再実行してください。`
+                );
+                return;
+              }
+            }
+            core.info('✅ 先行PRなし、または master 未更新のためテストを開始します。');
+
   app-tests:
     name: Test (Frontend Lint, Typecheck, Unit & Build)
-    needs: changes
-    if: ${{ needs.changes.outputs.app == 'true' }}
+    needs: [changes, wait-for-ahead-pr]
+    if: ${{ always() && needs.changes.outputs.app == 'true' && (needs.wait-for-ahead-pr.result == 'success' || needs.wait-for-ahead-pr.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -118,7 +185,7 @@ jobs:
 
   test:
     name: test
-    needs: [changes, ci-unit-tests, app-tests]
+    needs: [changes, ci-unit-tests, wait-for-ahead-pr, app-tests]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -127,6 +194,7 @@ jobs:
           APP_CHANGED: ${{ needs.changes.outputs.app }}
           CI_CHANGED: ${{ needs.changes.outputs.ci_scripts }}
           CI_RESULT: ${{ needs.ci-unit-tests.result }}
+          WAIT_RESULT: ${{ needs.wait-for-ahead-pr.result }}
           APP_RESULT: ${{ needs.app-tests.result }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -141,6 +209,10 @@ jobs:
             fi
           fi
           if [ "$APP_CHANGED" = "true" ]; then
+            if [ "$WAIT_RESULT" != "success" ] && [ "$WAIT_RESULT" != "skipped" ]; then
+              echo "::error::wait-for-ahead-pr failed or was cancelled (result=$WAIT_RESULT)."
+              exit 1
+            fi
             if [ "$APP_RESULT" != "success" ]; then
               echo "::error::Frontend app tests failed (result=$APP_RESULT)."
               exit 1
