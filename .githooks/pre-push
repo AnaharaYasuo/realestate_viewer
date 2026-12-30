@@ -9,11 +9,16 @@ while read local_ref local_sha remote_ref remote_sha; do
     echo "ERROR: branch '$b' must match <type>-<issue_num>-<slug> (Issue first)." >&2
     exit 1
   fi
-  if [ -f "scripts/stitch_guard.py" ]; then
-    base_ref="origin/master"
-    if ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
-      base_ref="origin/main"
+  base_ref="origin/master"
+  if ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
+    base_ref="origin/main"
+  fi
+  if [ -f "scripts/ci/local_pre_push_check.py" ] && [ "${SKIP_LOCAL_PRE_PUSH_CHECK:-0}" != "1" ]; then
+    if ! python3 scripts/ci/local_pre_push_check.py "$base_ref" "$local_sha"; then
+      exit 1
     fi
+  fi
+  if [ -f "scripts/stitch_guard.py" ]; then
     if ! python3 scripts/stitch_guard.py "$base_ref" "$local_sha"; then
       exit 1
     fi
