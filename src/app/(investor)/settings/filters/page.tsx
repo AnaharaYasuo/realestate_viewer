@@ -1693,14 +1693,34 @@ export default function PickupFiltersPage() {
                         </button>
                       </div>
 
+                      <label className="block space-y-1 text-[11px]">
+                        <span className="block font-bold text-[#00428c]">
+                          サイト掲載 上位%（件数上限なし / 既定 5.0%）
+                        </span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0.5}
+                          max={50}
+                          value={tCfg.site_top_percentile ?? 5.0}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v)) {
+                              updateTrackField(tid, 'site_top_percentile', Math.min(50, Math.max(0.5, v)));
+                            }
+                          }}
+                          className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#00428c] text-[13px] text-[#1a1a1a] es-numeric"
+                        />
+                      </label>
+
                       {tid === 'asset_bargain' ? (
                         <p className="text-[11px] text-[#4d4d4d] bg-white border border-[#949494] rounded px-2.5 py-2">
-                          共通設定の「割安率下限」と、上段の「カテゴリ別 Stage 1 / Stage 2 枠」がそのまま適用されます。
+                          絶対品質ライン（共通設定の割安率下限）と、Slack通知・AI鑑定枠（上段のカテゴリ別 Stage 1 / Stage 2 枠）が適用されます。
                         </p>
                       ) : (
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
                           <label className="space-y-1">
-                            <span className="block font-bold text-[#1a1a1a]">Stage 1 上限 (件)</span>
+                            <span className="block font-bold text-[#1a1a1a]">Slack 一次選抜上限 (件)</span>
                             <input
                               type="number"
                               min={0}
@@ -1714,7 +1734,7 @@ export default function PickupFiltersPage() {
                             />
                           </label>
                           <label className="space-y-1">
-                            <span className="block font-bold text-[#1a1a1a]">Stage 2 日次枠 (件)</span>
+                            <span className="block font-bold text-[#1a1a1a]">Slack 日次枠 (件)</span>
                             <input
                               type="number"
                               min={0}

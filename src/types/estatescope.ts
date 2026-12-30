@@ -169,6 +169,7 @@ export interface ViewerPropertyItem {
   isPublished: boolean;
   delistedAt: string | null;
   isDailyPick?: boolean;
+  isSlackNotified?: boolean;
   slackNotifiedAt?: string | null;
   recommendationReason?: string;
   pickupTracks?: PickupTrackId[];
@@ -487,6 +488,7 @@ export interface CategoryFilterSettings {
 
 export interface TrackFilterSettings {
   enabled: boolean;
+  site_top_percentile?: number;
   stage1_quota: number;
   stage2_quota: number;
   min_net_yield_apartment_pct?: number | null;

@@ -53,12 +53,14 @@ const LS_REC_FILTERS_KEY = 'estatescope_v2_recommendation_filters';
 export const DEFAULT_TRACK_SETTINGS: Record<PickupTrackId, TrackFilterSettings> = {
   asset_bargain: {
     enabled: true,
+    site_top_percentile: 5.0,
     stage1_quota: 170,
     stage2_quota: 13,
     exclude_flagpole: true,
   },
   high_cf: {
     enabled: true,
+    site_top_percentile: 5.0,
     stage1_quota: 20,
     stage2_quota: 2,
     min_net_yield_apartment_pct: 7.5,
@@ -70,6 +72,7 @@ export const DEFAULT_TRACK_SETTINGS: Record<PickupTrackId, TrackFilterSettings> 
   },
   sekisan_over: {
     enabled: true,
+    site_top_percentile: 5.0,
     stage1_quota: 20,
     stage2_quota: 2,
     min_sekisan_ratio_pct: 100.0,
@@ -77,6 +80,7 @@ export const DEFAULT_TRACK_SETTINGS: Record<PickupTrackId, TrackFilterSettings> 
   },
   price_drop: {
     enabled: true,
+    site_top_percentile: 5.0,
     stage1_quota: 20,
     stage2_quota: 2,
     min_price_drop_count: 2,

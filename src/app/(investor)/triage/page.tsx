@@ -676,6 +676,14 @@ function HybridDailyFeedContent() {
 
                       {!item.isAnomaly && item.isDailyPick && (
                         <>
+                          {item.isSlackNotified && (
+                            <span
+                              title="Slack日次配信・AI多面鑑定済みの最上位厳選物件"
+                              className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-[#fffbeb] border-[#b45309] text-[#92400e]"
+                            >
+                              🔥 Slack厳選
+                            </span>
+                          )}
                           {(item.pickupTracks && item.pickupTracks.length > 0
                             ? item.pickupTracks
                             : (['asset_bargain'] as PickupTrackId[])
