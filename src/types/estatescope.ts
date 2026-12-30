@@ -1,5 +1,63 @@
 export type EstateScopeRole = 'guest' | 'member' | 'owner';
 
+export type PickupTrackId =
+  | 'asset_bargain'
+  | 'high_cf'
+  | 'sekisan_over'
+  | 'price_drop';
+
+export const PICKUP_TRACK_ORDER: readonly PickupTrackId[] = [
+  'asset_bargain',
+  'high_cf',
+  'sekisan_over',
+  'price_drop',
+] as const;
+
+export const PICKUP_TRACK_META: Record<
+  PickupTrackId,
+  {
+    label: string;
+    shortLabel: string;
+    description: string;
+    badgeClass: string;
+    activeChipClass: string;
+    inactiveChipClass: string;
+  }
+> = {
+  asset_bargain: {
+    label: '資産割安',
+    shortLabel: '資産割安',
+    description: '市場予測価格・P10下限予測に対して割安なキャピタルゲイン重視物件',
+    badgeClass: 'bg-[#f0f9ff] border-[#00428c] text-[#00428c]',
+    activeChipClass: 'bg-[#00428c] border-[#00428c] text-white',
+    inactiveChipClass: 'bg-white border-[#00428c] text-[#00428c] hover:bg-[#f0f9ff]',
+  },
+  high_cf: {
+    label: '高CF・高利回り',
+    shortLabel: '高CF・高利回り',
+    description: '実質利回り・DSCR・年間CFまたはDCF収益還元が突出するインカム重視物件',
+    badgeClass: 'bg-[#e6f5ec] border-[#115a36] text-[#115a36]',
+    activeChipClass: 'bg-[#115a36] border-[#115a36] text-white',
+    inactiveChipClass: 'bg-white border-[#115a36] text-[#115a36] hover:bg-[#e6f5ec]',
+  },
+  sekisan_over: {
+    label: '積算オーバー',
+    shortLabel: '積算オーバー',
+    description: '推定積算比率100%超で担保余力・土地値防衛力が高い融資拡大向け物件',
+    badgeClass: 'bg-[#f1eafa] border-[#5109ad] text-[#5109ad]',
+    activeChipClass: 'bg-[#5109ad] border-[#5109ad] text-white',
+    inactiveChipClass: 'bg-white border-[#5109ad] text-[#5109ad] hover:bg-[#f1eafa]',
+  },
+  price_drop: {
+    label: '値下げ・指値チャンス',
+    shortLabel: '値下げ・指値',
+    description: '複数回/大幅値下げ済みで仮指値により割安・高CF準合格水準に達する交渉チャンス物件',
+    badgeClass: 'bg-[#fbf5e0] border-[#8b3200] text-[#8b3200]',
+    activeChipClass: 'bg-[#8b3200] border-[#8b3200] text-white',
+    inactiveChipClass: 'bg-white border-[#8b3200] text-[#8b3200] hover:bg-[#fbf5e0]',
+  },
+};
+
 export type OfficialChannelId =
   | 'daily_picks'
   | 'all'
@@ -113,6 +171,8 @@ export interface ViewerPropertyItem {
   isDailyPick?: boolean;
   slackNotifiedAt?: string | null;
   recommendationReason?: string;
+  pickupTracks?: PickupTrackId[];
+  primaryPickupTrack?: PickupTrackId | null;
   aiReport?: AiMultiFacetedReport | null;
   isAnomaly: boolean;
   anomalyReason: string | null;
@@ -180,6 +240,7 @@ export interface PropertyFeedResponse {
     dailyPicksCount?: number;
     todayDailyPicksCount?: number;
     latestSlackNotifiedAt?: string | null;
+    pickupTrackCounts?: Partial<Record<PickupTrackId, number>>;
   };
   syncedAt: string;
 }
@@ -424,9 +485,31 @@ export interface CategoryFilterSettings {
   min_maguchi_m?: number | null;
 }
 
+export interface TrackFilterSettings {
+  enabled: boolean;
+  stage1_quota: number;
+  stage2_quota: number;
+  min_net_yield_apartment_pct?: number | null;
+  min_net_yield_kodate_pct?: number | null;
+  max_realistic_net_yield_pct?: number | null;
+  min_dscr?: number | null;
+  min_dcf_discount_pct?: number | null;
+  min_sekisan_ratio_pct?: number | null;
+  exclude_flagpole?: boolean;
+  min_price_drop_count?: number | null;
+  min_latest_drop_pct?: number | null;
+  min_latest_drop_man?: number | null;
+  min_days_on_market?: number | null;
+  hypothetical_bid_discount_pct?: number | null;
+  min_hypothetical_discount_pct?: number | null;
+  min_hypothetical_net_yield_pct?: number | null;
+  min_hypothetical_dscr?: number | null;
+}
+
 export interface RecommendationFilterConfig {
   common: CommonFilterSettings;
   categories: Record<FilterCategoryKey, CategoryFilterSettings>;
+  tracks?: Partial<Record<PickupTrackId, TrackFilterSettings>>;
 }
 
 export interface FilterSchemaField {
@@ -452,6 +535,8 @@ export interface RecommendationFiltersResponse {
     common: FilterSchemaField[];
     categories: Record<FilterCategoryKey, { label: string }>;
     category_fields: FilterSchemaField[];
+    tracks?: Partial<Record<PickupTrackId, { label: string; description?: string }>>;
+    track_fields?: FilterSchemaField[];
   };
 }
 

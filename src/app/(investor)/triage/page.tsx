@@ -25,9 +25,12 @@ import { buildExternalAiContextFromProperty } from '@/lib/domain/externalAiPromp
 import { PREFECTURE_REGION_GROUPS } from '@/lib/domain/prefectures';
 import {
   PASS_REASON_LABELS,
+  PICKUP_TRACK_META,
+  PICKUP_TRACK_ORDER,
   PROPERTY_CATEGORY_LABELS,
   type OfficialChannelId,
   type PassReasonCode,
+  type PickupTrackId,
   type PropertyCategory,
   type SearchProfile,
   type ViewerPropertyItem,
@@ -251,6 +254,7 @@ function HybridDailyFeedContent() {
 
   const [publicTab, setPublicTab] = useState<PublicFeedTab>('daily_picks');
   const [ownerTab, setOwnerTab] = useState<OwnerFeedTab>('daily_picks');
+  const [pickupTrackFilter, setPickupTrackFilter] = useState<'all' | PickupTrackId>('all');
 
   // Temporary inline filters (orthogonal AND with parent tab & condition lens)
   const [prefFilter, setPrefFilter] = useState<string>('all');
@@ -369,6 +373,30 @@ function HybridDailyFeedContent() {
   const isDailyPicksView =
     (isOwner && ownerTab === 'daily_picks') || (!isOwner && publicTab === 'daily_picks');
 
+  const dailyPickTrackCounts = useMemo(() => {
+    const counts: Record<'all' | PickupTrackId, number> = {
+      all: 0,
+      asset_bargain: 0,
+      high_cf: 0,
+      sekisan_over: 0,
+      price_drop: 0,
+    };
+    for (const item of lensScopedItems) {
+      if (!item.isDailyPick) continue;
+      counts.all += 1;
+      const tracks: PickupTrackId[] =
+        item.pickupTracks && item.pickupTracks.length > 0
+          ? item.pickupTracks
+          : ['asset_bargain'];
+      for (const tid of tracks) {
+        if (tid in counts) {
+          counts[tid] += 1;
+        }
+      }
+    }
+    return counts;
+  }, [lensScopedItems]);
+
   // Tab badge counts (reflect active condition lens so counts always match list)
   const ownerTabCounts = useMemo(
     () => ({
@@ -418,6 +446,17 @@ function HybridDailyFeedContent() {
       }
     }
 
+    // 1.5. Multi-Track Strategy Filter within Daily Picks (Issue #85)
+    if (isDailyPicksView && pickupTrackFilter !== 'all') {
+      list = list.filter((i) => {
+        const tracks: PickupTrackId[] =
+          i.pickupTracks && i.pickupTracks.length > 0
+            ? i.pickupTracks
+            : ['asset_bargain'];
+        return tracks.includes(pickupTrackFilter);
+      });
+    }
+
     // 2. Secondary inline filters
     if (prefFilter !== 'all') {
       list = list.filter((i) => i.prefecture === prefFilter);
@@ -449,6 +488,8 @@ function HybridDailyFeedContent() {
     isOwner,
     ownerTab,
     publicTab,
+    isDailyPicksView,
+    pickupTrackFilter,
     favorites,
     prefFilter,
     categoryFilter,
@@ -634,15 +675,23 @@ function HybridDailyFeedContent() {
                       ) : null}
 
                       {!item.isAnomaly && item.isDailyPick && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                            isOwner
-                              ? 'bg-[#f1eafa] border-[#6f23d0] text-[#5109ad]'
-                              : 'bg-[#f0f9ff] border-[#0066be] text-[#00428c]'
-                          }`}
-                        >
-                          日次ピックアップ
-                        </span>
+                        <>
+                          {(item.pickupTracks && item.pickupTracks.length > 0
+                            ? item.pickupTracks
+                            : (['asset_bargain'] as PickupTrackId[])
+                          ).map((trackId) => {
+                            const meta = PICKUP_TRACK_META[trackId];
+                            return (
+                              <span
+                                key={trackId}
+                                title={meta.description}
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                              >
+                                {meta.shortLabel}
+                              </span>
+                            );
+                          })}
+                        </>
                       )}
 
                       {item.priceDropCount > 0 && (
@@ -985,8 +1034,23 @@ function HybridDailyFeedContent() {
                   isOwner ? 'text-[#5109ad]' : 'text-[#00428c]'
                 }`}
               >
-                日次割安ピックアップ詳細鑑定
+                日次目玉ピックアップ詳細鑑定
               </span>
+              {(item.pickupTracks && item.pickupTracks.length > 0
+                ? item.pickupTracks
+                : (['asset_bargain'] as PickupTrackId[])
+              ).map((trackId) => {
+                const meta = PICKUP_TRACK_META[trackId];
+                return (
+                  <span
+                    key={trackId}
+                    title={meta.description}
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                  >
+                    {meta.label}
+                  </span>
+                );
+              })}
             </div>
             {notifiedLabel && (
               <span className="text-[12px] text-[#4d4d4d] es-numeric shrink-0">
@@ -1586,10 +1650,62 @@ function HybridDailyFeedContent() {
                 </div>
               )}
 
+              {/* 4-Persona Multi-Track Strategy Selector Bar (Daily Picks - Issue #85) */}
+              {isDailyPicksView && (
+                <div
+                  role="group"
+                  aria-label="戦略トラック別日次ピックアップ切替（資産割安・高CF・高利回り・積算オーバー・値下げ・指値）"
+                  className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pt-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={pickupTrackFilter === 'all'}
+                    onClick={() => setPickupTrackFilter('all')}
+                    className={`shrink-0 min-h-[44px] px-3 rounded-lg text-[12px] font-bold border transition-colors cursor-pointer es-numeric inline-flex items-center gap-1.5 ${
+                      pickupTrackFilter === 'all'
+                        ? 'bg-[#00428c] border-[#00428c] text-white'
+                        : 'bg-white border-[#7f7f7f] text-[#1a1a1a] hover:bg-[#f0f9ff]'
+                    }`}
+                  >
+                    <span>すべて</span>
+                    <span className="text-[11px] opacity-90">{dailyPickTrackCounts.all}</span>
+                  </button>
+                  {PICKUP_TRACK_ORDER.map((trackId) => {
+                    const meta = PICKUP_TRACK_META[trackId];
+                    const active = pickupTrackFilter === trackId;
+                    return (
+                      <button
+                        key={trackId}
+                        type="button"
+                        title={meta.description}
+                        aria-pressed={active}
+                        onClick={() => setPickupTrackFilter(trackId)}
+                        className={`shrink-0 min-h-[44px] px-3 rounded-lg text-[12px] font-bold border transition-colors cursor-pointer es-numeric inline-flex items-center gap-1.5 ${
+                          active ? meta.activeChipClass : meta.inactiveChipClass
+                        }`}
+                      >
+                        <span>{meta.shortLabel}</span>
+                        <span className="text-[11px] opacity-90">
+                          {dailyPickTrackCounts[trackId]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Active Condition Formula Bar */}
               <div className="flex items-center justify-between gap-2 text-[12px] text-[#4d4d4d] px-0.5 es-numeric">
                 <span className="truncate">
-                  表示: <strong className="text-[#1a1a1a]">{activeFormulaParts.join(' × ')}</strong>
+                  表示:{' '}
+                  <strong className="text-[#1a1a1a]">
+                    {[
+                      ...activeFormulaParts,
+                      ...(isDailyPicksView && pickupTrackFilter !== 'all'
+                        ? [PICKUP_TRACK_META[pickupTrackFilter].label]
+                        : []),
+                    ].join(' × ')}
+                  </strong>
                   {isOwner && (
                     <span className="hidden sm:inline text-[#666666]">
                       {' '}

@@ -5,14 +5,18 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, Check, Plus, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import OwnerOnlyGuard from '@/components/investor/OwnerOnlyGuard';
-import { DEFAULT_RECOMMENDATION_FILTERS } from '@/lib/api/client';
-import type {
-  CategoryFilterSettings,
-  CommonFilterSettings,
-  FilterCategoryKey,
-  RecommendationFilterConfig,
-  RecommendationFilterConflict,
-  RecommendationFiltersResponse,
+import { DEFAULT_RECOMMENDATION_FILTERS, DEFAULT_TRACK_SETTINGS } from '@/lib/api/client';
+import {
+  PICKUP_TRACK_META,
+  PICKUP_TRACK_ORDER,
+  type CategoryFilterSettings,
+  type CommonFilterSettings,
+  type FilterCategoryKey,
+  type PickupTrackId,
+  type RecommendationFilterConfig,
+  type RecommendationFilterConflict,
+  type RecommendationFiltersResponse,
+  type TrackFilterSettings,
 } from '@/types/estatescope';
 
 const ALL_PREFECTURES = [
@@ -357,6 +361,7 @@ function buildMinimalPatch(
 ): {
   common?: Partial<CommonFilterSettings>;
   categories?: Partial<Record<FilterCategoryKey, Partial<CategoryFilterSettings>>>;
+  tracks?: Partial<Record<PickupTrackId, Partial<TrackFilterSettings>>>;
 } {
   const commonPatch: Partial<CommonFilterSettings> = {};
   for (const key of Object.keys(draft.common) as Array<keyof CommonFilterSettings>) {
@@ -384,12 +389,29 @@ function buildMinimalPatch(
     }
   }
 
+  const tracksPatch: Partial<Record<PickupTrackId, Partial<TrackFilterSettings>>> = {};
+  for (const tid of PICKUP_TRACK_ORDER) {
+    const cur = draft.tracks?.[tid] ?? DEFAULT_TRACK_SETTINGS[tid];
+    const srv = serverConfig.tracks?.[tid] ?? DEFAULT_TRACK_SETTINGS[tid];
+    const tDiff: Partial<TrackFilterSettings> = {};
+    for (const k of Object.keys(cur) as Array<keyof TrackFilterSettings>) {
+      if (cur[k] !== srv[k]) {
+        (tDiff as Record<string, unknown>)[k] = cur[k];
+      }
+    }
+    if (Object.keys(tDiff).length > 0) {
+      tracksPatch[tid] = tDiff;
+    }
+  }
+
   const out: {
     common?: Partial<CommonFilterSettings>;
     categories?: Partial<Record<FilterCategoryKey, Partial<CategoryFilterSettings>>>;
+    tracks?: Partial<Record<PickupTrackId, Partial<TrackFilterSettings>>>;
   } = {};
   if (Object.keys(commonPatch).length > 0) out.common = commonPatch;
   if (Object.keys(categoriesPatch).length > 0) out.categories = categoriesPatch;
+  if (Object.keys(tracksPatch).length > 0) out.tracks = tracksPatch;
   return out;
 }
 
@@ -424,7 +446,12 @@ export default function PickupFiltersPage() {
     try {
       const res = await apiClient.getRecommendationFilters();
       setServerData(res.data);
-      setDraft(structuredClone(res.data.config));
+      const nextDraft = structuredClone(res.data.config);
+      nextDraft.tracks = {
+        ...structuredClone(DEFAULT_TRACK_SETTINGS),
+        ...(nextDraft.tracks ?? {}),
+      };
+      setDraft(nextDraft);
       setNote(res.data.note || '');
       setIsLiveSource(res.live);
     } finally {
@@ -460,6 +487,27 @@ export default function PickupFiltersPage() {
 
   const activeCatConfig = draft.categories[activeCategory];
   const activeCatDefault = serverData.defaults.categories[activeCategory];
+
+  const getTrackDraft = (tid: PickupTrackId): TrackFilterSettings =>
+    draft.tracks?.[tid] ?? DEFAULT_TRACK_SETTINGS[tid];
+
+  const updateTrackField = <K extends keyof TrackFilterSettings>(
+    tid: PickupTrackId,
+    field: K,
+    val: TrackFilterSettings[K]
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      tracks: {
+        ...DEFAULT_TRACK_SETTINGS,
+        ...(prev.tracks ?? {}),
+        [tid]: {
+          ...(prev.tracks?.[tid] ?? DEFAULT_TRACK_SETTINGS[tid]),
+          [field]: val,
+        },
+      },
+    }));
+  };
 
   const updateCommonNumeric = (key: CommonNumericKey, raw: string) => {
     const parsed = Number(raw);
@@ -514,7 +562,10 @@ export default function PickupFiltersPage() {
     try {
       const patchBody = method === 'PATCH' ? buildMinimalPatch(draft, serverData.config) : undefined;
       const hasPatchKeys =
-        patchBody && (patchBody.common !== undefined || patchBody.categories !== undefined);
+        patchBody &&
+        (patchBody.common !== undefined ||
+          patchBody.categories !== undefined ||
+          patchBody.tracks !== undefined);
 
       const res = await apiClient.saveRecommendationFilters({
         method,
@@ -1585,6 +1636,268 @@ export default function PickupFiltersPage() {
                   {activeCatConfig.require_units_known ? 'ON' : 'OFF'}
                 </span>
               </button>
+            </section>
+
+            {/* 2.5. 戦略トラック別ピックアップ設定（4大ボリュームゾーン - Issue #85） */}
+            <section
+              aria-label="戦略トラック別ピックアップ設定"
+              className="bg-white border border-[#7f7f7f] rounded-lg p-3.5 lg:p-4 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2 flex-wrap border-b border-[#949494] pb-2">
+                <div>
+                  <h2 className="text-[14px] font-bold text-[#1a1a1a]">
+                    戦略トラック別ピックアップ設定（4大ボリュームゾーン）
+                  </h2>
+                  <p className="text-[12px] text-[#4d4d4d] mt-0.5">
+                    資産割安に加え、高CF・高利回り／積算オーバー／値下げ・指値チャンスの独立クォータ・抽出閾値を管理します。
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#f1eafa] border border-[#5109ad] text-[#5109ad] text-[11px] font-bold es-numeric">
+                  {PICKUP_TRACK_ORDER.filter((tid) => getTrackDraft(tid).enabled).length} / 4 トラック有効
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {PICKUP_TRACK_ORDER.map((tid) => {
+                  const meta = PICKUP_TRACK_META[tid];
+                  const tCfg = getTrackDraft(tid);
+                  return (
+                    <div
+                      key={tid}
+                      className="rounded-lg border border-[#7f7f7f] bg-[#fafafa] p-3 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                          <p className="text-[11px] text-[#4d4d4d] mt-1 leading-relaxed">
+                            {meta.description}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={tCfg.enabled}
+                          aria-label={`${meta.label}トラック有効切替`}
+                          onClick={() => updateTrackField(tid, 'enabled', !tCfg.enabled)}
+                          className={`shrink-0 min-h-[44px] min-w-[68px] px-3 rounded-lg text-[12px] font-bold border cursor-pointer ${
+                            tCfg.enabled
+                              ? 'bg-[#5109ad] border-[#5109ad] text-white'
+                              : 'bg-white border-[#7f7f7f] text-[#4d4d4d]'
+                          }`}
+                        >
+                          {tCfg.enabled ? '有効' : '無効'}
+                        </button>
+                      </div>
+
+                      {tid === 'asset_bargain' ? (
+                        <p className="text-[11px] text-[#4d4d4d] bg-white border border-[#949494] rounded px-2.5 py-2">
+                          共通設定の「割安率下限」と、上段の「カテゴリ別 Stage 1 / Stage 2 枠」がそのまま適用されます。
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                          <label className="space-y-1">
+                            <span className="block font-bold text-[#1a1a1a]">Stage 1 上限 (件)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={500}
+                              value={tCfg.stage1_quota}
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                if (Number.isFinite(v)) updateTrackField(tid, 'stage1_quota', Math.max(0, Math.round(v)));
+                              }}
+                              className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="block font-bold text-[#1a1a1a]">Stage 2 日次枠 (件)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={tCfg.stage2_quota}
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                if (Number.isFinite(v)) updateTrackField(tid, 'stage2_quota', Math.max(0, Math.round(v)));
+                              }}
+                              className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                            />
+                          </label>
+
+                          {tid === 'high_cf' && (
+                            <>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">一棟AP実質利回り下限 (%)</span>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min={1}
+                                  max={40}
+                                  value={tCfg.min_net_yield_apartment_pct ?? 7.5}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_net_yield_apartment_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">投資戸建実質利回り下限 (%)</span>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min={1}
+                                  max={40}
+                                  value={tCfg.min_net_yield_kodate_pct ?? 9.0}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_net_yield_kodate_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">DSCR下限 (倍)</span>
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  min={0.5}
+                                  max={10}
+                                  value={tCfg.min_dscr ?? 1.3}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_dscr', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">DCF割安率下限 (%)</span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min={1}
+                                  max={80}
+                                  value={tCfg.min_dcf_discount_pct ?? 15}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_dcf_discount_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                            </>
+                          )}
+
+                          {tid === 'sekisan_over' && (
+                            <>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">推定積算比率下限 (%)</span>
+                                <input
+                                  type="number"
+                                  step="1"
+                                  min={50}
+                                  max={300}
+                                  value={tCfg.min_sekisan_ratio_pct ?? 100}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_sekisan_ratio_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <div className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">旗竿地ガード</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateTrackField(tid, 'exclude_flagpole', !(tCfg.exclude_flagpole ?? true))
+                                  }
+                                  className={`w-full min-h-[44px] px-2.5 rounded-md text-[12px] font-bold border cursor-pointer ${
+                                    tCfg.exclude_flagpole ?? true
+                                      ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
+                                      : 'bg-white border-[#7f7f7f] text-[#4d4d4d]'
+                                  }`}
+                                >
+                                  {(tCfg.exclude_flagpole ?? true) ? '旗竿地を除外 ON' : '旗竿地を除外 OFF'}
+                                </button>
+                              </div>
+                            </>
+                          )}
+
+                          {tid === 'price_drop' && (
+                            <>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">最小値下げ回数 (回)</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
+                                  value={tCfg.min_price_drop_count ?? 2}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_price_drop_count', Math.max(1, Math.round(v)));
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">直近値下げ率下限 (%)</span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min={0.5}
+                                  max={50}
+                                  value={tCfg.min_latest_drop_pct ?? 5}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_latest_drop_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">直近値下げ額下限 (万円)</span>
+                                <input
+                                  type="number"
+                                  step="50"
+                                  min={10}
+                                  max={50000}
+                                  value={tCfg.min_latest_drop_man ?? 200}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'min_latest_drop_man', Math.max(10, Math.round(v)));
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block font-bold text-[#1a1a1a]">仮指値ディスカウント (%)</span>
+                                <input
+                                  type="number"
+                                  step="1"
+                                  min={1}
+                                  max={40}
+                                  value={tCfg.hypothetical_bid_discount_pct ?? 10}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isFinite(v)) updateTrackField(tid, 'hypothetical_bid_discount_pct', v);
+                                  }}
+                                  className="w-full min-h-[44px] px-2.5 rounded-md bg-white border border-[#7f7f7f] text-[13px] text-[#1a1a1a] es-numeric"
+                                />
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </section>
 
             {/* 3. Current vs Default Diff Highlight */}
