@@ -3,6 +3,7 @@ import type {
   CategoryFilterSettings,
   CommonFilterSettings,
   FilterCategoryKey,
+  PickupTrackId,
   PropertyCountResponse,
   PropertyFeedResponse,
   PropertyNote,
@@ -14,6 +15,7 @@ import type {
   TaxProfileSchemaResponse,
   TaxSimulateRequest,
   TaxSimulateResponse,
+  TrackFilterSettings,
   TriageUpdateRequest,
   ViewerPropertyItem,
 } from '@/types/estatescope';
@@ -47,6 +49,47 @@ const LS_NOTES_KEY = 'estatescope_v2_notes';
 const LS_BRIEFS_KEY = 'estatescope_v2_briefs';
 const LS_API_MODE_KEY = 'estatescope_v2_api_mode';
 const LS_REC_FILTERS_KEY = 'estatescope_v2_recommendation_filters';
+
+export const DEFAULT_TRACK_SETTINGS: Record<PickupTrackId, TrackFilterSettings> = {
+  asset_bargain: {
+    enabled: true,
+    stage1_quota: 170,
+    stage2_quota: 13,
+    exclude_flagpole: true,
+  },
+  high_cf: {
+    enabled: true,
+    stage1_quota: 20,
+    stage2_quota: 2,
+    min_net_yield_apartment_pct: 7.5,
+    min_net_yield_kodate_pct: 9.0,
+    max_realistic_net_yield_pct: 35.0,
+    min_dscr: 1.3,
+    min_dcf_discount_pct: 15.0,
+    exclude_flagpole: true,
+  },
+  sekisan_over: {
+    enabled: true,
+    stage1_quota: 20,
+    stage2_quota: 2,
+    min_sekisan_ratio_pct: 100.0,
+    exclude_flagpole: true,
+  },
+  price_drop: {
+    enabled: true,
+    stage1_quota: 20,
+    stage2_quota: 2,
+    min_price_drop_count: 2,
+    min_latest_drop_pct: 5.0,
+    min_latest_drop_man: 200,
+    min_days_on_market: 0,
+    hypothetical_bid_discount_pct: 10.0,
+    min_hypothetical_discount_pct: 10.0,
+    min_hypothetical_net_yield_pct: 6.5,
+    min_hypothetical_dscr: 1.2,
+    exclude_flagpole: true,
+  },
+};
 
 export const DEFAULT_RECOMMENDATION_FILTERS: RecommendationFiltersResponse = {
   config_key: 'default',
@@ -128,6 +171,7 @@ export const DEFAULT_RECOMMENDATION_FILTERS: RecommendationFiltersResponse = {
         max_price_inclusive: false,
       },
     },
+    tracks: structuredClone(DEFAULT_TRACK_SETTINGS),
   },
   defaults: {
     common: {
@@ -202,6 +246,7 @@ export const DEFAULT_RECOMMENDATION_FILTERS: RecommendationFiltersResponse = {
         max_price_inclusive: false,
       },
     },
+    tracks: structuredClone(DEFAULT_TRACK_SETTINGS),
   },
   schema: {
     common: [
@@ -241,6 +286,12 @@ export const DEFAULT_RECOMMENDATION_FILTERS: RecommendationFiltersResponse = {
       { key: 'max_price_man', label: '売出価格上限', min: 1, max: 500000, nullable: true, type: 'integer', unit: '万円' },
       { key: 'max_price_inclusive', label: '価格上限を「以下」として扱う（OFF=未満）', type: 'boolean' },
     ],
+    tracks: {
+      asset_bargain: { label: '資産割安', description: '市場予測価格・P10下限予測に対して割安なキャピタルゲイン重視物件' },
+      high_cf: { label: '高CF・高利回り', description: '実質利回り・DSCR・年間CFまたはDCF収益還元が突出するインカム重視物件' },
+      sekisan_over: { label: '積算オーバー', description: '推定積算比率100%超で担保余力・土地値防衛力が高い融資拡大向け物件' },
+      price_drop: { label: '値下げ・指値チャンス', description: '複数回/大幅値下げ済みで仮指値により割安・高CF準合格水準に達する交渉チャンス物件' },
+    },
   },
 };
 
@@ -1135,6 +1186,7 @@ export class EstateScopeApiClient {
       | {
           common?: Partial<CommonFilterSettings>;
           categories?: Partial<Record<FilterCategoryKey, Partial<CategoryFilterSettings>>>;
+          tracks?: Partial<Record<PickupTrackId, Partial<TrackFilterSettings>>>;
         };
     reset?: boolean;
     expectedVersion: number;
@@ -1227,6 +1279,7 @@ export class EstateScopeApiClient {
       const partial = params.config as {
         common?: Partial<CommonFilterSettings>;
         categories?: Partial<Record<FilterCategoryKey, Partial<CategoryFilterSettings>>>;
+        tracks?: Partial<Record<PickupTrackId, Partial<TrackFilterSettings>>>;
       };
       if (partial.common) {
         nextConfig.common = { ...nextConfig.common, ...partial.common };
@@ -1238,6 +1291,19 @@ export class EstateScopeApiClient {
             nextConfig.categories[k] = { ...nextConfig.categories[k], ...catPatch };
           }
         }
+      }
+      if (partial.tracks) {
+        const mergedTracks: Record<PickupTrackId, TrackFilterSettings> = {
+          ...structuredClone(DEFAULT_TRACK_SETTINGS),
+          ...(nextConfig.tracks ?? {}),
+        };
+        for (const [tKey, tPatch] of Object.entries(partial.tracks)) {
+          const k = tKey as PickupTrackId;
+          if (tPatch && mergedTracks[k]) {
+            mergedTracks[k] = { ...mergedTracks[k], ...tPatch };
+          }
+        }
+        nextConfig.tracks = mergedTracks;
       }
     }
 

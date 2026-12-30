@@ -299,6 +299,8 @@ export const MOCK_VIEWER_PROPERTIES: ViewerPropertyItem[] = [
     isDailyPick: true,
     slackNotifiedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     recommendationReason: 'P10下限比割安・高積算一棟アパート',
+    pickupTracks: ['asset_bargain', 'high_cf'],
+    primaryPickupTrack: 'asset_bargain',
     aiReport: {
       summary: '練馬区光が丘の駅徒歩7分・満室稼働8室アパート。P10保守理論価格を下回る割安水準。',
       areaEvaluation: '練馬区は都心アクセスと住環境の両立で単身〜DINKS層の賃貸需要が安定。',
@@ -379,6 +381,8 @@ export const MOCK_VIEWER_PROPERTIES: ViewerPropertyItem[] = [
     isDailyPick: true,
     slackNotifiedAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
     recommendationReason: '東横線RC・400万値下げ後の割安帯',
+    pickupTracks: ['sekisan_over', 'price_drop'],
+    primaryPickupTrack: 'price_drop',
     aiReport: {
       summary: '東急東横線元住吉駅徒歩8分のRC10室。直近400万円値下げにより割安レンジへ突入。',
       areaEvaluation: '中原区は武蔵小杉・元住吉の人口流入が続く高需要エリア。',

@@ -1,11 +1,36 @@
 import { evaluateAnomalyGuard } from '@/lib/domain/anomalyGuard';
 import { evaluateProfileQualification } from '@/lib/domain/financeCalc';
-import type {
-  PropertyCategory,
-  SearchProfile,
-  TriageStatus,
-  ViewerPropertyItem,
+import {
+  PICKUP_TRACK_ORDER,
+  type PickupTrackId,
+  type PropertyCategory,
+  type SearchProfile,
+  type TriageStatus,
+  type ViewerPropertyItem,
 } from '@/types/estatescope';
+
+const VALID_PICKUP_TRACKS = new Set<string>(PICKUP_TRACK_ORDER);
+
+function normalizePickupTracks(raw: Record<string, unknown>, isDailyPick: boolean): PickupTrackId[] {
+  const out: PickupTrackId[] = [];
+  const rawList = raw.pickupTracks ?? raw.pickup_tracks;
+  if (Array.isArray(rawList)) {
+    for (const entry of rawList) {
+      const s = String(entry ?? '').trim();
+      if (VALID_PICKUP_TRACKS.has(s) && !out.includes(s as PickupTrackId)) {
+        out.push(s as PickupTrackId);
+      }
+    }
+  }
+  const primaryRaw = String(raw.primaryPickupTrack ?? raw.primary_pickup_track ?? '').trim();
+  if (VALID_PICKUP_TRACKS.has(primaryRaw) && !out.includes(primaryRaw as PickupTrackId)) {
+    out.unshift(primaryRaw as PickupTrackId);
+  }
+  if (out.length === 0 && isDailyPick) {
+    out.push('asset_bargain');
+  }
+  return out;
+}
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
@@ -324,6 +349,13 @@ export function normalizeViewerProperty(
     isDailyPick: Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false),
     slackNotifiedAt,
     recommendationReason,
+    pickupTracks: normalizePickupTracks(
+      raw,
+      Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false)
+    ),
+    primaryPickupTrack:
+      normalizePickupTracks(raw, Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false))[0] ??
+      null,
     aiReport,
     isAnomaly,
     anomalyReason,
