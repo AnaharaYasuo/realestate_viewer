@@ -346,16 +346,21 @@ export function normalizeViewerProperty(
     latestPriceDropMan: toNum(raw.latestPriceDropMan),
     isPublished: raw.isPublished !== undefined ? Boolean(raw.isPublished) : true,
     delistedAt: typeof raw.delistedAt === 'string' ? raw.delistedAt : null,
-    isDailyPick: Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false),
+    isDailyPick:
+      Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false) ||
+      normalizePickupTracks(raw, Boolean(raw.isSlackNotified ?? raw.is_slack_notified ?? false)).length > 0,
+    isSlackNotified: Boolean(raw.isSlackNotified ?? raw.is_slack_notified ?? false),
     slackNotifiedAt,
     recommendationReason,
     pickupTracks: normalizePickupTracks(
       raw,
-      Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false)
+      Boolean(raw.isSlackNotified ?? raw.is_slack_notified ?? raw.isDailyPick ?? false)
     ),
     primaryPickupTrack:
-      normalizePickupTracks(raw, Boolean(raw.isDailyPick ?? raw.is_slack_notified ?? false))[0] ??
-      null,
+      normalizePickupTracks(
+        raw,
+        Boolean(raw.isSlackNotified ?? raw.is_slack_notified ?? raw.isDailyPick ?? false)
+      )[0] ?? null,
     aiReport,
     isAnomaly,
     anomalyReason,

@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-30T05:30:00Z",
-  "last_change_summary": "Issue #85 (extends Issue #76 IA redesign): Added 4-persona multi-track daily pickup UI (asset_bargain / high_cf / sekisan_over / price_drop track selector chips and multi-track badges) to /triage and track filter editor section to /settings/filters.",
+  "last_synced_at": "2026-12-30T17:05:00Z",
+  "last_change_summary": "Issue #94 (extends Issue #85 & Issue #76): Separated uncapped hybrid site pickup (absolute quality line x top P% site_top_percentile) from Slack Stage 2 quota on /triage and /settings/filters.",
   "screens": [
     {
       "id": "node_5964822641581719026",
