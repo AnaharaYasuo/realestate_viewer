@@ -14,10 +14,31 @@ def _deny(reason: str) -> dict:
     return {"decision": "deny", "reason": reason}
 
 
+def _resolve_repo_dir(cmd: str) -> Path:
+    c_match = re.search(r"\bgit\s+-C\s+['\"]?([^'\"\s]+)['\"]?", cmd)
+    return Path(c_match.group(1)).resolve() if c_match else Path.cwd().resolve()
+
+
+def _check_local_sonar_for_git_cmd(cmd: str, staged: bool) -> dict | None:
+    """Run local SonarLint guard (scripts/ci/local_pre_push_check.py) on git commit / push."""
+    repo_dir = _resolve_repo_dir(cmd)
+    check_path = repo_dir / "scripts" / "ci" / "local_pre_push_check.py"
+    if not check_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("local_pre_push_check", check_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ok, msg = mod.check_sonar_for_git(repo_dir, staged=staged)
+    if not ok:
+        return _deny(msg)
+    return None
+
+
 def _check_stitch_sync_for_push(cmd: str) -> dict | None:
     """Run Stitch-First guard against the target repo/worktree on git push."""
-    c_match = re.search(r"\bgit\s+-C\s+['\"]?([^'\"\s]+)['\"]?", cmd)
-    repo_dir = Path(c_match.group(1)).resolve() if c_match else Path.cwd().resolve()
+    repo_dir = _resolve_repo_dir(cmd)
     guard_path = repo_dir / "scripts" / "stitch_guard.py"
     if not guard_path.is_file():
         return None
@@ -43,12 +64,19 @@ def evaluate_command(cmd: str) -> dict:
         b = re.search(r"\b(?:close[sd]?|fixe?[sd]?|resolve[sd]?)\s+#(\d+)\b", cmd, re.I)
         if not (t and b and t.group(1) == b.group(1)):
             return _deny("PR title must start with '[#N] ' and body must contain matching 'Closes #N'.")
+    if re.search(r"\bgit\s+(?:-C\s+\S+\s+)?commit\b", cmd):
+        sonar_err = _check_local_sonar_for_git_cmd(cmd, staged=True)
+        if sonar_err is not None:
+            return sonar_err
     p = re.search(r"\bgit\s+(?:-C\s+\S+\s+)?push\s+(?:-[\w-]+\s+)*origin\s+(?!--delete\b|-d\b|:)([\w./-]+)", cmd)
     if p:
         if p.group(1) == "production":
             return _deny("Direct push to production is forbidden. Use master -> production release PR.")
         if p.group(1) not in BRANCH_OK and not re.search(r"\d+", p.group(1)):
             return _deny(f"Pushing '{p.group(1)}' without Issue number is forbidden.")
+        sonar_err = _check_local_sonar_for_git_cmd(cmd, staged=False)
+        if sonar_err is not None:
+            return sonar_err
         stitch_err = _check_stitch_sync_for_push(cmd)
         if stitch_err is not None:
             return stitch_err

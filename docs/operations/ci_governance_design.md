@@ -84,8 +84,8 @@ UI・デザイン変更（`src/app/**`, `src/components/**`, `design_system/**`,
 
 - **PR 重複実行キャンセル**: `test.yml`, `sonar.yml`, `security-scan.yml`, `codeql.yml` に `concurrency`（`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`）を設定し、修正 Push 時の古い PR 実行を自動キャンセルする（`production` への push 実行はキャンセルしない）。
 - **先行 PR 待機ゲート (`wait-for-ahead-pr`, `strict: true` 維持)**: `master` ブランチ保護の `strict: true` を維持したまま、アクティブな先行 PR（PR 番号が若く Draft／Bot でない直近 15 分以内更新の PR）が存在する間は `test.yml` の後続テストを最大 20 分待機し、待機中に `master` が更新された場合は無駄なテスト実行を省略して最新 `master` の取り込みを促す。
-- **高失敗率チェックのローカル事前検証 (`scripts/ci/local_pre_push_check.py`)**: `.githooks/pre-push` から呼び出し、以下を Push 前にローカルで Fail-Fast 検知する：
-  1. **SDD / TDD 差分検証**（`docs/**/*.md` および `tests/**` 更新漏れ）
-  2. **TypeScript / TSX / JS / Python 認知複雑度検査**（SonarCloud `S3776` 相当、上限 15）
+- **高失敗率チェックのローカル事前検証 (`scripts/ci/local_pre_push_check.py`)**: `.githooks/pre-commit`（`--staged` モード）、`.githooks/pre-push`、および Agent PreToolUse Hook（`.agents/scripts/hook_guard.py` の `git commit` / `git push` 両タイミング）から機械的に強制実行し、以下をローカルで Fail-Fast 検知する (Issue #91, #106)：
+  1. **SDD / TDD 差分検証**（`docs/**/*.md` および `tests/**` 更新漏れ、`pre-push` 時）
+  2. **TypeScript / TSX / JS / Python 認知複雑度検査**（SonarCloud `S3776` 相当、上限 15、`pre-commit`・`pre-push`・`hook_guard.py` の全層で強制）
 
 
