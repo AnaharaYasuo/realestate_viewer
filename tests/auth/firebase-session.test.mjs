@@ -205,6 +205,16 @@ test('AuthModal uses Firebase external-account login with no password or preview
     'utf8'
   );
   assert.match(modalSrc, /Google アカウントでログイン/);
+  assert.match(modalSrc, /handleLogout/);
+  assert.match(modalSrc, /全端末からログアウト/);
   assert.doesNotMatch(modalSrc, /preview-login/);
   assert.doesNotMatch(modalSrc, /type="password"/);
+
+  const linkingSrc = fs.readFileSync(
+    path.join(REPO_ROOT, 'src', 'components', 'investor', 'AccountLinkingCard.tsx'),
+    'utf8'
+  );
+  assert.match(linkingSrc, /handleLogout/);
+  assert.match(linkingSrc, /ログアウト/);
+  assert.match(linkingSrc, /全端末からログアウト/);
 });
