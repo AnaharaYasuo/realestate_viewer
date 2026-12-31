@@ -1,3 +1,13 @@
 {
-  "workbench.startupEditor": "readme"
+  "workbench.startupEditor": "readme",
+  "sonarlint.connectedMode.connections.sonarcloud": [
+    {
+      "connectionId": "sonarcloud",
+      "organization": "anaharayasuo"
+    }
+  ],
+  "sonarlint.connectedMode.project": {
+    "connectionId": "sonarcloud",
+    "projectKey": "AnaharaYasuo_realestate_viewer"
+  }
 }
