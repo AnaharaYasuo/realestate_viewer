@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import AccountDeletionCard from '@/components/investor/AccountDeletionCard';
 import AccountLinkingCard from '@/components/investor/AccountLinkingCard';
 
 export default function SettingsSectionLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -11,7 +12,12 @@ export default function SettingsSectionLayout({ children }: Readonly<{ children:
   return (
     <>
       {children}
-      {isRootSettings && <AccountLinkingCard />}
+      {isRootSettings && (
+        <>
+          <AccountLinkingCard />
+          <AccountDeletionCard />
+        </>
+      )}
     </>
   );
 }

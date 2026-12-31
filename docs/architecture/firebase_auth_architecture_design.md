@@ -5,6 +5,8 @@
   - 設計書整備: `realestate_viewer#100`
   - Phase 1 バックエンド実装: `realestate_crawler#2711`
   - Phase 1 フロントエンド・Terraform 実装: `realestate_viewer#101`
+  - Phase 2 LINE Login 実装: `realestate_crawler#2725` / `realestate_viewer#112`
+  - Phase 3 公開キャッシュ・レート制限・退会 UI/API 実装: `realestate_viewer#118`
 - **関連設計書**: [`monetization_and_multiplatform_roadmap.md`](./monetization_and_multiplatform_roadmap.md)
 - **ステータス**: 承認済み（SSOT）
 
@@ -245,10 +247,21 @@ erDiagram
 
 ### 5.3 退会（アカウント削除・将来 iOS 審査 5.1.1(v) 準拠）
 
-- `DELETE /api/auth/account`（再認証チェック付き）で以下をアトミックに実施する：
-  1. バックエンド API 経由で Cloud SQL のユーザー関連データ（`ViewerSearchProfile`, `ViewerPropertyTriage`, `ViewerPropertyNote`, `ViewerUserIdentity`）を削除し、`ViewerUser` を匿名化／削除。
-  2. `adminAuth.revokeRefreshTokens(uid)` → `adminAuth.deleteUser(uid)` を実行。
-  3. ブラウザの `es_session` Cookie を削除。
+- `DELETE /api/auth/account`（CSRF 検証・確認フレーズ `"退会する"`・直近 5 分以内の再認証チェック付き）で以下を安全順序で実施する：
+  1. **再認証検証**: `Authorization: Bearer <freshIdToken>`（またはボディ `idToken`）の `verifyIdToken(..., true)` による `uid` 一致＋`auth_time` 5 分以内検証、または既存セッションの `authenticatedAt` が 5 分以内であることを確認する。期限超過時は `403 Forbidden`（`code: "REAUTH_REQUIRED"`）を返却し、UI で再認証を促す。
+  2. **バックエンドデータ削除**: バックエンド API `DELETE /api/viewer/users/me` 経由で Cloud SQL のユーザー関連データ（`ViewerSearchProfile`, `ViewerPropertyTriage`, `ViewerPropertyNote`, `ViewerUserIdentity`）を削除し、`ViewerUser` を `status="deleted"`・個人情報クリアへ更新。バックエンド設定済み環境で削除が失敗した場合は Firebase ユーザーを削除せず `502` で中断し孤児データを防止する。
+  3. **Firebase Auth 失効・削除**: `adminAuth.revokeRefreshTokens(uid)` → `adminAuth.deleteUser(uid)` を実行（`auth/user-not-found` は冪等成功扱い）。
+  4. **Cookie 破棄**: ブラウザの `es_session` Cookie を `Max-Age=0` で即時削除。
+- `/settings` 画面に `AccountDeletionCard`（ネイティブ `<dialog>` による確認モーダル・確認語入力・再認証導線付き）を配置する。
+
+### 5.4 公開ゲスト向けエンドポイントの短時間キャッシュ ＆ レート制限（Phase 3）
+
+- **対象**: `src/app/api/backend/[...path]/route.ts` の `minRole === 'guest'` ルート（`GET viewer/properties`, `GET viewer/market-stats`, `POST viewer/properties/count`, `GET viewer/properties/<id>/dcf-breakdown`）。
+- **短時間キャッシュ（`src/lib/public-endpoint-guard.ts`）**:
+  - `GET viewer/properties`（既定 TTL 30 秒 / `PUBLIC_CACHE_PROPERTIES_TTL_MS`）および `GET viewer/market-stats`（既定 TTL 60 秒 / `PUBLIC_CACHE_MARKET_STATS_TTL_MS`）の `200 OK` JSON 応答を **未認証 `guest` リクエストに限定して** LRU 上限付き（200 エントリ）インメモリキャッシュする。
+  - 認証済み（`member` / `owner`）リクエストはユーザー固有状態の混入を防ぐため常にキャッシュをバイパスし、`Cache-Control: private, no-store` / `X-Public-Cache: BYPASS` を返す。エラー応答（4xx/5xx）は一切キャッシュしない。
+- **レート制限（`src/lib/public-endpoint-guard.ts`）**:
+  - クライアント IP（`X-Forwarded-For` 先頭または `X-Real-IP`）ごとに固定ウィンドウ（既定 60 秒 / `PUBLIC_RATE_LIMIT_WINDOW_MS`）で集計し、`guest` 既定 60 req/min（`PUBLIC_RATE_LIMIT_MAX_GUEST`）・認証済み既定 180 req/min（`PUBLIC_RATE_LIMIT_MAX_AUTH`）を超過した場合は `429 Too Many Requests` と `Retry-After` / `X-RateLimit-*` ヘッダーを返却する（バケット上限 5,000 件で期限切れ自動スイープ）。
 
 ---
 
@@ -339,6 +352,8 @@ erDiagram
 | **IAP 分離検証** | リクエストに `X-Goog-IAP-JWT-Assertion` が含まれていても、BFF がバックエンドへ転送せず Firebase ユーザーの `X-Viewer-User-Id` を渡すこと |
 | **ロール境界** | `guest` / `member` がオーナー専用ルートへアクセスした際、必ず `401` / `403` で遮断されること |
 | **LINE OAuth（Phase 2）** | `state` / `nonce` / PKCE 不一致で必ず拒否されること。メール未提供の LINE ユーザーでも正常ログイン・プロファイル保存できること |
+| **公開キャッシュ・レート制限（Phase 3）** | `guest` の `viewer/properties`・`viewer/market-stats` が短時間キャッシュ HIT すること、`member`/`owner` はバイパスされること、エラー応答がキャッシュされないこと、上限超過時に `429` と `Retry-After` が返ること |
+| **退会（Phase 3）** | CSRF/未認証/確認フレーズ不一致/再認証期限切れ（`REAUTH_REQUIRED`）が拒否され、バックエンド失敗時に Firebase ユーザー削除が中断され、正常時は Cloud SQL → Firebase 失効＆削除 → Cookie 破棄の順で完了すること |
 
 ---
 
@@ -363,8 +378,8 @@ erDiagram
 3. **Next.js BFF / UI（`#112`）**: `src/lib/line-auth.ts`・`/api/auth/line/start`・`/api/auth/line/callback`・`/api/auth/line/exchange`（PKCE `S256` + 署名付き短命 `HttpOnly` Cookie + `nonce` 検証 + `createCustomToken` + URL クエリ非経由のワンタイム交換）・`/auth/line-complete`・`AuthModal`/`AuthGate` の LINE ログインボタン・`/settings` の `AccountLinkingCard`（Google ⇄ LINE 明示連携＆安全解除）を実装。
 4. **有効化手順**: LINE Developers コンソールで LINE Login チャネルを作成し、コールバック URL `https://realestate-web-prod-62ys4zbasq-an.a.run.app/api/auth/line/callback` を登録後、`LINE_CHANNEL_SECRET` を Secret Manager へ登録・`TF_VAR_LINE_CHANNEL_ID` を GitHub Secrets へ設定して反映。
 
-### Phase 3: 一般公開切替 ＆ 将来モバイル対応準備
-1. 公開ゲスト向けエンドポイント（`viewer/properties`, `viewer/market-stats`）へ短時間キャッシュ＆レート制限を追加。
-2. 退会（`DELETE /api/auth/account`）UI・API を実装。
-3. Terraform で `iap_enabled = false` へ切替 → 一般公開開始。
-4. React Native アプリ着手時に Sign in with Apple プロバイダを有効化。
+### Phase 3: 一般公開準備（`realestate_viewer#118`）＆ 将来一般公開・モバイル対応
+1. **公開ゲスト向けエンドポイントの短時間キャッシュ＆レート制限（完了・`#118`）**: `src/lib/public-endpoint-guard.ts` および `src/app/api/backend/[...path]/route.ts` にて `viewer/properties`（30秒）・`viewer/market-stats`（60秒）の `guest` 限定短時間キャッシュおよび IP ベース固定ウィンドウレート制限（`429` + `Retry-After` + `X-RateLimit-*`）を実装。
+2. **退会 UI・API（完了・`#118`）**: `src/lib/account-deletion.ts`・`DELETE /api/auth/account`（CSRF・確認語・直近5分再認証チェック・Cloud SQL 削除 → Firebase 失効＆削除 → Cookie 破棄）および `/settings` の `AccountDeletionCard`（ネイティブ `<dialog>` 確認モーダル・再認証導線）を実装。
+3. **一般公開切替（保留・IAP クローズド維持中）**: 本番検証完了後、Terraform で `iap_enabled = false` へ切替えて一般公開開始。
+4. **将来モバイル対応**: React Native アプリ着手時に Sign in with Apple プロバイダを有効化。
