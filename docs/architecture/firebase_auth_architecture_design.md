@@ -357,10 +357,11 @@ erDiagram
    - Firebase Web/Admin SDK・`HttpOnly` Session Cookie・CSRF ガード・Single-Flight 401 自動リフレッシュを実装。
    - Terraform の `var.iap_enabled` 変数化（既定 `true` のままクローズド維持）。
 
-### Phase 2: LINE Login 追加（無料枠維持）
-1. LINE Developers コンソールで LINE Login チャネル作成（チャネルシークレットを Secret Manager へ登録）。
-2. Next.js に `/api/auth/line/start`, `/api/auth/line/callback`, `/api/auth/line/exchange`（PKCE + `state` + `nonce` + `createCustomToken`）を実装。
-3. `AuthModal` に「LINE でログイン」ボタン追加、「設定 > アカウント連携」で Google ⇄ LINE の明示リンク機能を追加。
+### Phase 2: LINE Login 追加（無料枠維持・`realestate_crawler#2725` / `realestate_viewer#112`）
+1. **Terraform / Secret Manager 基盤（完了）**: `terraform/firebase_auth.tf` に `realestate-line-channel-secret-prod` と `viewer-api-invoker-prod` の `roles/secretmanager.secretAccessor` を定義し、`terraform/cloud_run_web_service.tf` に `var.line_channel_id != ""` 条件付き `dynamic "env"` で `LINE_CHANNEL_ID`・`LINE_CHANNEL_SECRET` を安全注入。
+2. **バックエンド外部 ID 解決・明示連携 API（`#2725`）**: `POST /api/viewer/identities/resolve`（メール自動統合禁止・衝突 `409`）および `DELETE /api/viewer/identities/<provider>`（最終プロバイダ解除防止 `400`）。
+3. **Next.js BFF / UI（`#112`）**: `src/lib/line-auth.ts`・`/api/auth/line/start`・`/api/auth/line/callback`・`/api/auth/line/exchange`（PKCE `S256` + 署名付き短命 `HttpOnly` Cookie + `nonce` 検証 + `createCustomToken` + URL クエリ非経由のワンタイム交換）・`/auth/line-complete`・`AuthModal`/`AuthGate` の LINE ログインボタン・`/settings` の `AccountLinkingCard`（Google ⇄ LINE 明示連携＆安全解除）を実装。
+4. **有効化手順**: LINE Developers コンソールで LINE Login チャネルを作成し、コールバック URL `https://realestate-web-prod-62ys4zbasq-an.a.run.app/api/auth/line/callback` を登録後、`LINE_CHANNEL_SECRET` を Secret Manager へ登録・`TF_VAR_LINE_CHANNEL_ID` を GitHub Secrets へ設定して反映。
 
 ### Phase 3: 一般公開切替 ＆ 将来モバイル対応準備
 1. 公開ゲスト向けエンドポイント（`viewer/properties`, `viewer/market-stats`）へ短時間キャッシュ＆レート制限を追加。

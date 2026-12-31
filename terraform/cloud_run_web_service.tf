@@ -48,6 +48,7 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
     google_project_service.iap_api,
     google_secret_manager_secret_iam_member.viewer_invoker_estimation_api_key,
     google_secret_manager_secret_iam_member.viewer_invoker_firebase_api_key,
+    google_secret_manager_secret_iam_member.viewer_invoker_line_channel_secret,
     google_project_iam_member.viewer_invoker_firebase_auth_editor,
   ]
 
@@ -128,6 +129,27 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
       env {
         name  = "APP_ORIGIN"
         value = var.app_origin
+      }
+
+      dynamic "env" {
+        for_each = var.line_channel_id != "" ? [1] : []
+        content {
+          name  = "LINE_CHANNEL_ID"
+          value = var.line_channel_id
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.line_channel_id != "" ? [1] : []
+        content {
+          name = "LINE_CHANNEL_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.line_channel_secret.secret_id
+              version = "latest"
+            }
+          }
+        }
       }
     }
   }

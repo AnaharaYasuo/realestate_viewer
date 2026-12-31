@@ -55,6 +55,12 @@ const ALLOWED_ROUTES: AllowedBackendRoute[] = [
     minRole: 'member',
   },
   {
+    methods: new Set(['DELETE']),
+    pattern: /^viewer\/identities\/(google|line|apple)$/,
+    timeoutMs: 15_000,
+    minRole: 'member',
+  },
+  {
     methods: new Set(['GET', 'POST']),
     pattern: /^viewer\/profiles$/,
     timeoutMs: 15_000,

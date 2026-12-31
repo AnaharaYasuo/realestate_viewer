@@ -5,6 +5,7 @@ import {
   connectAuthEmulator,
   getAuth,
   GoogleAuthProvider,
+  signInWithCustomToken,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -97,6 +98,31 @@ export async function signOutFirebaseClient(
   }
 }
 
+async function createBffSessionFromIdToken<TUser>(
+  idToken: string
+): Promise<{ user?: TUser; error?: string }> {
+  const res = await fetch('/api/auth/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+      'X-Requested-With': 'estatescope-web',
+    },
+    body: JSON.stringify({}),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    authenticated?: boolean;
+    user?: TUser;
+    error?: string;
+  };
+  if (!res.ok || !data.authenticated || !data.user) {
+    return { error: data.error || 'セッションの確立に失敗しました。再度お試しください。' };
+  }
+  return { user: data.user };
+}
+
 export async function loginWithGoogleAndCreateSession<TUser>(
   config: FirebasePublicConfig
 ): Promise<{ user?: TUser; error?: string; redirected?: boolean }> {
@@ -105,26 +131,7 @@ export async function loginWithGoogleAndCreateSession<TUser>(
     if (!idToken) {
       return { redirected: true };
     }
-    const res = await fetch('/api/auth/session', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-        'X-Requested-With': 'estatescope-web',
-      },
-      body: JSON.stringify({}),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      authenticated?: boolean;
-      user?: TUser;
-      error?: string;
-    };
-    if (!res.ok || !data.authenticated || !data.user) {
-      return { error: data.error || 'セッションの確立に失敗しました。再度お試しください。' };
-    }
-    return { user: data.user };
+    return await createBffSessionFromIdToken<TUser>(idToken);
   } catch (err) {
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -132,6 +139,22 @@ export async function loginWithGoogleAndCreateSession<TUser>(
     }
     const msg =
       err instanceof Error ? err.message : 'Google 認証に失敗しました。再度お試しください。';
+    return { error: msg };
+  }
+}
+
+export async function signInWithCustomTokenAndCreateSession<TUser>(
+  config: FirebasePublicConfig,
+  customToken: string
+): Promise<{ user?: TUser; error?: string }> {
+  try {
+    const auth = getFirebaseClientAuth(config);
+    const credential = await signInWithCustomToken(auth, customToken);
+    const idToken = await credential.user.getIdToken(true);
+    return await createBffSessionFromIdToken<TUser>(idToken);
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : 'LINE 認証のセッション確立に失敗しました。';
     return { error: msg };
   }
 }
