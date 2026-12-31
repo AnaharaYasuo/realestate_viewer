@@ -155,20 +155,92 @@ def _get_staged_files(cwd: pathlib.Path | None = None) -> list[str]:
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _find_sonar_cli_and_env() -> tuple[str | None, dict[str, str]]:
+    import os
+    import shutil
+
+    sonar_bin = shutil.which("sonar")
+    if not sonar_bin:
+        candidate = pathlib.Path.home() / ".local" / "share" / "sonarqube-cli" / "bin" / "sonar"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            sonar_bin = str(candidate)
+    env = os.environ.copy()
+    token = env.get("SONARQUBE_CLI_TOKEN") or env.get("SONAR_TOKEN")
+    if not token:
+        token_file = pathlib.Path.home() / ".config" / "sonar" / "token"
+        if token_file.is_file():
+            token = token_file.read_text(encoding="utf-8").strip()
+    if token:
+        env["SONARQUBE_CLI_TOKEN"] = token
+        env.setdefault("SONARQUBE_CLI_ORG", "anaharayasuo")
+    return (sonar_bin if token else None), env
+
+
+def _run_official_sonar_cli_secrets(repo_root: pathlib.Path, changed_files: list[str]) -> list[str]:
+    """Run official SonarQube CLI (sonar analyze secrets) when installed & authenticated."""
+    existing = [f for f in changed_files if (repo_root / f).is_file()]
+    if not existing:
+        return []
+    sonar_bin, env = _find_sonar_cli_and_env()
+    if not sonar_bin:
+        return []
+    proc = subprocess.run(
+        [sonar_bin, "analyze", "secrets", *existing],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        msg = (proc.stdout or proc.stderr or "Secrets detected").strip()
+        return [f"Official SonarQube CLI (sonar analyze secrets) 検出: {msg[:300]}"]
+    return []
+
+
+def _run_official_sonarjs_eslint(repo_root: pathlib.Path, target_files: list[str]) -> list[str] | None:
+    """Run official SonarSource eslint-plugin-sonarjs via local eslint when available. Returns None if unavailable."""
+    eslint_bin = repo_root / "node_modules" / ".bin" / "eslint"
+    eslint_cfg = repo_root / "eslint.config.mjs"
+    if not eslint_bin.is_file() or not eslint_cfg.is_file():
+        return None
+    proc = subprocess.run(
+        [str(eslint_bin), "--config", str(eslint_cfg), "--no-warn-ignored", *target_files],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0:
+        return []
+    output = (proc.stdout or proc.stderr or "eslint-plugin-sonarjs error").strip()
+    lines = [ln.strip() for ln in output.splitlines() if ln.strip() and not ln.startswith("npm ")]
+    return ["Official eslint-plugin-sonarjs 違反: " + " | ".join(lines[:6])]
+
+
 def check_sonar_for_files(
     repo_root: pathlib.Path,
     changed_files: list[str],
     max_complexity: int = DEFAULT_MAX_COMPLEXITY,
 ) -> list[str]:
-    """Run local SonarLint cognitive complexity checks on target TS/JS files."""
-    errors: list[str] = []
-    for rel in changed_files:
-        if not rel.endswith(COMPLEXITY_EXTENSIONS) or _is_test_file(rel):
-            continue
-        full = repo_root / rel
-        if full.is_file():
-            text = full.read_text(encoding="utf-8", errors="ignore")
-            errors.extend(check_ts_complexity_text(text, rel, max_complexity=max_complexity))
+    """Run official SonarQube CLI secrets + official eslint-plugin-sonarjs (with AST/regex fallback)."""
+    errors: list[str] = _run_official_sonar_cli_secrets(repo_root, changed_files)
+    target_files = [
+        rel
+        for rel in changed_files
+        if rel.endswith(COMPLEXITY_EXTENSIONS) and not _is_test_file(rel) and (repo_root / rel).is_file()
+    ]
+    if not target_files:
+        return errors
+
+    sonarjs_errors = _run_official_sonarjs_eslint(repo_root, target_files)
+    if sonarjs_errors is not None:
+        errors.extend(sonarjs_errors)
+        return errors
+
+    for rel in target_files:
+        text = (repo_root / rel).read_text(encoding="utf-8", errors="ignore")
+        errors.extend(check_ts_complexity_text(text, rel, max_complexity=max_complexity))
     return errors
 
 
@@ -179,7 +251,7 @@ def check_sonar_for_git(repo_dir: pathlib.Path, staged: bool = False) -> tuple[b
         return True, ""
     errors = check_sonar_for_files(repo_dir, files)
     if errors:
-        return False, "Local SonarLint guard (S3776 <= 15) blocked action:\n" + "\n".join(errors[:5])
+        return False, "Official SonarLint/SonarJS guard blocked action:\n" + "\n".join(errors[:5])
     return True, ""
 
 
@@ -191,11 +263,11 @@ def main(argv: list[str]) -> int:
             return 0
         errors = check_sonar_for_files(repo_root, staged_files)
         if errors:
-            print("⛔ [PRE-COMMIT REJECTED] ローカル SonarLint 検査で問題を検出しました:", file=sys.stderr)
+            print("⛔ [PRE-COMMIT REJECTED] 公式 SonarLint/SonarJS 検査で問題を検出しました:", file=sys.stderr)
             for err in errors:
                 print(f"  - {err}", file=sys.stderr)
             return 1
-        print("✅ [pre-commit] ローカル SonarLint 検査に合格しました。")
+        print("✅ [pre-commit] 公式 SonarLint/SonarJS 検査に合格しました。")
         return 0
 
     if len(argv) < 3:
@@ -216,7 +288,7 @@ def main(argv: list[str]) -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print("✅ ローカル事前検証 (SDD/TDD & Sonar認知複雑度) に合格しました。")
+    print("✅ ローカル事前検証 (SDD/TDD & 公式 SonarJS/SonarCLI) に合格しました。")
     return 0
 
 

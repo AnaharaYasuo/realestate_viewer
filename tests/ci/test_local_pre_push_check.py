@@ -89,6 +89,22 @@ class TestLocalPrePushCheckAndCI(unittest.TestCase):
         self.assertIn("_check_local_sonar_for_git_cmd(cmd, staged=True)", guard_text)
         self.assertIn("_check_local_sonar_for_git_cmd(cmd, staged=False)", guard_text)
 
+    def test_official_sonarjs_config_and_vscode_sonarlint_binding(self) -> None:
+        import json
+
+        eslint_cfg = (REPO_ROOT / "eslint.config.mjs").read_text(encoding="utf-8")
+        self.assertIn("eslint-plugin-sonarjs", eslint_cfg)
+        self.assertIn('"sonarjs/cognitive-complexity": ["error", 15]', eslint_cfg)
+
+        vscode_settings = json.loads((REPO_ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            vscode_settings["sonarlint.connectedMode.project"]["projectKey"],
+            "AnaharaYasuo_realestate_viewer",
+        )
+        script_text = (REPO_ROOT / "scripts" / "ci" / "local_pre_push_check.py").read_text(encoding="utf-8")
+        self.assertIn("_run_official_sonarjs_eslint", script_text)
+        self.assertIn("_run_official_sonar_cli_secrets", script_text)
+
 
 if __name__ == "__main__":
     unittest.main()
