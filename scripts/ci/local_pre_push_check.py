@@ -139,33 +139,76 @@ def _measure_function_block(lines: list[str], start_idx: int) -> tuple[int, int]
     return complexity, len(lines) - 1
 
 
-def _get_changed_files(base_ref: str, head_sha: str) -> list[str]:
+def _get_changed_files(base_ref: str, head_sha: str, cwd: pathlib.Path | None = None) -> list[str]:
     cmd = ["git", "diff", "--name-only", "--diff-filter=ACMR", f"{base_ref}...{head_sha}"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         return []
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) < 3:
-        print("Usage: local_pre_push_check.py <base_ref> <head_sha>", file=sys.stderr)
-        return 2
+def _get_staged_files(cwd: pathlib.Path | None = None) -> list[str]:
+    cmd = ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
-    base_ref, head_sha = argv[1], argv[2]
-    changed_files = _get_changed_files(base_ref, head_sha)
-    if not changed_files:
-        return 0
 
-    errors = validate_diff_governance(changed_files)
-    repo_root = pathlib.Path.cwd()
+def check_sonar_for_files(
+    repo_root: pathlib.Path,
+    changed_files: list[str],
+    max_complexity: int = DEFAULT_MAX_COMPLEXITY,
+) -> list[str]:
+    """Run local SonarLint cognitive complexity checks on target TS/JS files."""
+    errors: list[str] = []
     for rel in changed_files:
         if not rel.endswith(COMPLEXITY_EXTENSIONS) or _is_test_file(rel):
             continue
         full = repo_root / rel
         if full.is_file():
             text = full.read_text(encoding="utf-8", errors="ignore")
-            errors.extend(check_ts_complexity_text(text, rel))
+            errors.extend(check_ts_complexity_text(text, rel, max_complexity=max_complexity))
+    return errors
+
+
+def check_sonar_for_git(repo_dir: pathlib.Path, staged: bool = False) -> tuple[bool, str]:
+    """Check staged or branch-diff files for local SonarLint violations (for hook_guard.py)."""
+    files = _get_staged_files(cwd=repo_dir) if staged else _get_changed_files("origin/master", "HEAD", cwd=repo_dir)
+    if not files:
+        return True, ""
+    errors = check_sonar_for_files(repo_dir, files)
+    if errors:
+        return False, "Local SonarLint guard (S3776 <= 15) blocked action:\n" + "\n".join(errors[:5])
+    return True, ""
+
+
+def main(argv: list[str]) -> int:
+    repo_root = pathlib.Path.cwd()
+    if len(argv) >= 2 and argv[1] == "--staged":
+        staged_files = _get_staged_files(cwd=repo_root)
+        if not staged_files:
+            return 0
+        errors = check_sonar_for_files(repo_root, staged_files)
+        if errors:
+            print("⛔ [PRE-COMMIT REJECTED] ローカル SonarLint 検査で問題を検出しました:", file=sys.stderr)
+            for err in errors:
+                print(f"  - {err}", file=sys.stderr)
+            return 1
+        print("✅ [pre-commit] ローカル SonarLint 検査に合格しました。")
+        return 0
+
+    if len(argv) < 3:
+        print("Usage: local_pre_push_check.py [--staged | <base_ref> <head_sha>]", file=sys.stderr)
+        return 2
+
+    base_ref, head_sha = argv[1], argv[2]
+    changed_files = _get_changed_files(base_ref, head_sha, cwd=repo_root)
+    if not changed_files:
+        return 0
+
+    errors = validate_diff_governance(changed_files)
+    errors.extend(check_sonar_for_files(repo_root, changed_files))
 
     if errors:
         print("⛔ [PRE-PUSH REJECTED] ローカル事前検証で問題を検出しました:", file=sys.stderr)
