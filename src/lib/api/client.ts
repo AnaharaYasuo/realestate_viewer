@@ -40,6 +40,7 @@ import {
   inferLoanTermYears,
 } from '@/lib/domain/financeCalc';
 import { withBlockingLoad } from '@/lib/api/loadingTracker';
+import type { FetchLike } from '@/lib/api/sessionFetch';
 
 export type ApiMode = 'mock' | 'live';
 
@@ -391,10 +392,16 @@ export function saveLocalBriefsMap(map: Record<number, AiInvestmentBrief>): void
   writeLocalJson(LS_BRIEFS_KEY, map);
 }
 
-function authHeaders(sessionToken: string | null): Record<string, string> {
-  const h: Record<string, string> = { Accept: 'application/json' };
-  if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
-  return h;
+
+function defaultApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+  headers.set('X-Requested-With', 'estatescope-web');
+  return fetch(input, {
+    ...init,
+    credentials: 'same-origin',
+    headers,
+  });
 }
 
 function applyProfileAndTriage(
@@ -461,10 +468,14 @@ function applyProfileAndTriage(
 }
 
 export class EstateScopeApiClient {
+  private readonly apiFetch: FetchLike;
+
   constructor(
     private readonly mode: ApiMode,
-    private readonly sessionToken: string | null
-  ) {}
+    fetcher?: FetchLike
+  ) {
+    this.apiFetch = fetcher ?? defaultApiFetch;
+  }
 
   async fetchPropertyFeed(profile: SearchProfile): Promise<{
     feed: PropertyFeedResponse;
@@ -482,11 +493,9 @@ export class EstateScopeApiClient {
 
     return withBlockingLoad('物件データを読み込み中...', async () => {
       try {
-        const headers = authHeaders(this.sessionToken);
         const [allRes, dailyRes] = await Promise.all([
-          fetch('/api/backend/viewer/properties?limit=200', { headers, cache: 'no-store' }),
-          fetch('/api/backend/viewer/properties?recommended_only=true&limit=100', {
-            headers,
+          this.apiFetch('/api/backend/viewer/properties?limit=200', { cache: 'no-store' }),
+          this.apiFetch('/api/backend/viewer/properties?recommended_only=true&limit=100', {
             cache: 'no-store',
           }).catch(() => null),
         ]);
@@ -549,9 +558,9 @@ export class EstateScopeApiClient {
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
       const remoteCount = await withBlockingLoad('該当件数を集計中...', async () => {
         try {
-          const res = await fetch('/api/backend/viewer/properties/count', {
+          const res = await this.apiFetch('/api/backend/viewer/properties/count', {
             method: 'POST',
-            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ profile }),
           });
           if (res.ok) {
@@ -590,8 +599,7 @@ export class EstateScopeApiClient {
     if (this.mode === 'live') {
       const liveRes = await withBlockingLoad('税務シミュレーション設定を読み込み中...', async () => {
         try {
-          const res = await fetch('/api/backend/viewer/tax-profile/schema', {
-            headers: authHeaders(this.sessionToken),
+          const res = await this.apiFetch('/api/backend/viewer/tax-profile/schema', {
             cache: 'no-store',
           });
           if (res.ok) {
@@ -624,9 +632,9 @@ export class EstateScopeApiClient {
     if (this.mode === 'live') {
       const liveRes = await withBlockingLoad('税務・キャッシュフローを試算中...', async () => {
         try {
-          const res = await fetch('/api/backend/viewer/tax-simulate', {
+          const res = await this.apiFetch('/api/backend/viewer/tax-simulate', {
             method: 'POST',
-            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(req),
           });
           if (res.ok) {
@@ -689,9 +697,9 @@ export class EstateScopeApiClient {
 
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
       // Fire-and-forget sync to Backend Phase 1 endpoint when available
-      fetch(`/api/backend/viewer/triage/${evaluationId}`, {
+      this.apiFetch(`/api/backend/viewer/triage/${evaluationId}`, {
         method: 'PUT',
-        headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       }).catch(() => {});
     }
@@ -712,9 +720,8 @@ export class EstateScopeApiClient {
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
       const liveBrief = await withBlockingLoad('AI投資ブリーフを生成中...', async () => {
         try {
-          const res = await fetch(`/api/backend/viewer/briefs/${item.id}`, {
+          const res = await this.apiFetch(`/api/backend/viewer/briefs/${item.id}`, {
             method: forceRegenerate ? 'POST' : 'GET',
-            headers: authHeaders(this.sessionToken),
           });
           if (res.ok) {
             const brief = (await res.json()) as AiInvestmentBrief;
@@ -755,9 +762,9 @@ export class EstateScopeApiClient {
     saveLocalNotesMap(map);
 
     if (this.mode === 'live' && PHASE1_BACKEND_ENABLED) {
-      fetch(`/api/backend/viewer/notes/${evaluationId}`, {
+      this.apiFetch(`/api/backend/viewer/notes/${evaluationId}`, {
         method: 'POST',
-        headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category, body: note.body }),
       }).catch(() => {});
     }
@@ -840,9 +847,9 @@ export class EstateScopeApiClient {
 
       if (this.mode === 'live') {
         params.onStage?.(1);
-        const res = await fetch('/api/backend/evaluation/predict-by-url', {
+        const res = await this.apiFetch('/api/backend/evaluation/predict-by-url', {
           method: 'POST',
-          headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             url: params.url.trim(),
             force_refresh: Boolean(params.forceRefresh),
@@ -913,9 +920,9 @@ export class EstateScopeApiClient {
 
       if (this.mode === 'live') {
         try {
-          const res = await fetch(`/api/backend/evaluation/predict/${params.propertyType}`, {
+          const res = await this.apiFetch(`/api/backend/evaluation/predict/${params.propertyType}`, {
             method: 'POST',
-            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               property: {
                 address: params.address,
@@ -1158,8 +1165,7 @@ export class EstateScopeApiClient {
     if (this.mode === 'live') {
       const liveRes = await withBlockingLoad('ピックアップフィルタ設定を読み込み中...', async () => {
         try {
-          const res = await fetch('/api/backend/viewer/recommendation-filters', {
-            headers: authHeaders(this.sessionToken),
+          const res = await this.apiFetch('/api/backend/viewer/recommendation-filters', {
             cache: 'no-store',
           });
           if (res.ok) {
@@ -1216,9 +1222,9 @@ export class EstateScopeApiClient {
         : 'ピックアップフィルタ設定を保存中...';
       return withBlockingLoad(label, async () => {
         try {
-          const res = await fetch('/api/backend/viewer/recommendation-filters', {
+          const res = await this.apiFetch('/api/backend/viewer/recommendation-filters', {
             method: params.method,
-            headers: { ...authHeaders(this.sessionToken), 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           });
           const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;

@@ -61,7 +61,7 @@ export default function SecondOpinionPage() {
   useEffect(() => {
     if (!isOwner || result) return;
     let cancelled = false;
-    const previewClient = new EstateScopeApiClient('mock', null);
+    const previewClient = new EstateScopeApiClient('mock');
     previewClient
       .runSecondOpinionByManual({
         propertyType: manualType,

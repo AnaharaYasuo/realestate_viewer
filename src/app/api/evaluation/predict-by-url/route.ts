@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuthorizedSession } from '@/lib/auth-server';
+import { isSameOriginRequest, verifyRequestSession } from '@/lib/auth-session';
 import { predictByUrlFromUpstream, validateTargetPropertyUrl } from '@/lib/upstream-api';
 
 const ALLOWED_TYPES = new Set(['mansion', 'kodate', 'tochi', 'apartment']);
 
 export async function POST(req: NextRequest) {
-  const session = await requireAuthorizedSession(req);
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { success: false, message: '不正なオリジンからのリクエストです（CSRF 検証エラー）。' },
+      { status: 403 }
+    );
+  }
+  const session = await verifyRequestSession(req);
   if (!session) {
     return NextResponse.json(
-      { success: false, message: '認証が必要です。許可された Google アカウントでログインしてください。' },
+      { success: false, message: '認証が必要です。ログインしてください。' },
       { status: 401 }
+    );
+  }
+  if (session.role !== 'admin') {
+    return NextResponse.json(
+      { success: false, message: 'この操作はオーナー専用です（403 Forbidden）。' },
+      { status: 403 }
     );
   }
 
