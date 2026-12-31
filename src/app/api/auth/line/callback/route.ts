@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestSession } from '@/lib/auth-session';
+import {
+  isOwnerClaimRole,
+  isOwnerOnlyAccessMode,
+  verifyRequestSession,
+} from '@/lib/auth-session';
 import { getFirebaseAdminAuth } from '@/lib/firebase-admin';
 import {
   LINE_CUSTOM_TOKEN_COOKIE_NAME,
@@ -82,6 +86,15 @@ async function resolveIdentityWithBackend(params: {
   return { uid: data.uid?.trim() || params.linkToUserId || fallbackUid };
 }
 
+async function isExistingFirebaseOwner(uid: string): Promise<boolean> {
+  try {
+    const userRecord = await getFirebaseAdminAuth().getUser(uid);
+    return isOwnerClaimRole(userRecord.customClaims?.role);
+  } catch {
+    return false;
+  }
+}
+
 async function ensureFirebaseUserAndCustomToken(
   canonicalUid: string,
   profile: VerifiedLineProfile
@@ -110,6 +123,9 @@ async function handleLinkModeCallback(
   if (!session) {
     return buildErrorRedirect(origin, oauthState.returnTo, 'session_required');
   }
+  if (isOwnerOnlyAccessMode() && session.role !== 'admin') {
+    return buildErrorRedirect(origin, oauthState.returnTo, 'owner_only_restricted');
+  }
   const linked = await resolveIdentityWithBackend({ profile, linkToUserId: session.uid });
   if (linked.conflict) {
     return buildErrorRedirect(origin, oauthState.returnTo, 'already_linked');
@@ -128,6 +144,9 @@ async function handleLoginModeCallback(
   profile: VerifiedLineProfile
 ): Promise<NextResponse> {
   const resolved = await resolveIdentityWithBackend({ profile });
+  if (isOwnerOnlyAccessMode() && !(await isExistingFirebaseOwner(resolved.uid))) {
+    return buildErrorRedirect(origin, oauthState.returnTo, 'owner_only_restricted');
+  }
   const customToken = await ensureFirebaseUserAndCustomToken(resolved.uid, profile);
 
   const completeUrl = new URL('/auth/line-complete', origin);
