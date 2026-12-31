@@ -126,3 +126,20 @@ resource "google_service_account_iam_member" "viewer_invoker_self_token_creator"
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = "serviceAccount:${data.google_service_account.viewer_invoker.email}"
 }
+
+# Phase 2 LINE Login Channel Secret (Secret Manager container + Cloud Run SA accessor)
+resource "google_secret_manager_secret" "line_channel_secret" {
+  project   = var.project_id
+  secret_id = "realestate-line-channel-secret-${var.environment}"
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "viewer_invoker_line_channel_secret" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.line_channel_secret.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${data.google_service_account.viewer_invoker.email}"
+}

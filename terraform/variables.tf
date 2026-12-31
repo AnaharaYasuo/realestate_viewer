@@ -72,3 +72,9 @@ variable "firebase_google_oauth_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "line_channel_id" {
+  type        = string
+  description = "Optional LINE Login Channel ID (Phase 2; when non-empty, mounts LINE_CHANNEL_ID and LINE_CHANNEL_SECRET on Cloud Run)"
+  default     = ""
+}

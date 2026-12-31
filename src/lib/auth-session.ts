@@ -65,7 +65,7 @@ export function getPublicAuthConfig(): PublicAuthConfig {
     firebase,
     providers: {
       google: Boolean(apiKey && projectId),
-      line: Boolean(process.env.LINE_CHANNEL_ID?.trim()),
+      line: Boolean(process.env.LINE_CHANNEL_ID?.trim() && process.env.LINE_CHANNEL_SECRET?.trim()),
       apple: false,
     },
     upstreamApiConfigured: Boolean(process.env.REALESTATE_API_BASE_URL?.trim()),

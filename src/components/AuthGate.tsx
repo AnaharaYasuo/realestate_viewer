@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertCircle, Lock, LogIn, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Lock, LogIn, MessageCircle, ShieldCheck } from 'lucide-react';
 import type { UserSession } from '@/types/realestate';
 import type { PublicAuthConfig } from '@/lib/auth-session';
 import { loginWithGoogleAndCreateSession } from '@/lib/firebase-client';
@@ -54,19 +54,35 @@ function AuthGateAction({
     );
   }
   return (
-    <button
-      type="button"
-      disabled={submitting}
-      onClick={onSignIn}
-      className="w-full h-11 px-4 bg-[#0F4C81] hover:bg-[#0c3d68] disabled:opacity-60 text-white text-sm font-semibold rounded-md transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-    >
-      <LogIn className="w-4 h-4" />
-      <span>{submitting ? '認証中...' : 'Google アカウントでログイン'}</span>
-    </button>
+    <div className="space-y-2.5">
+      <button
+        type="button"
+        disabled={submitting}
+        onClick={onSignIn}
+        className="w-full h-11 px-4 bg-[#0F4C81] hover:bg-[#0c3d68] disabled:opacity-60 text-white text-sm font-semibold rounded-md transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+      >
+        <LogIn className="w-4 h-4" />
+        <span>{submitting ? '認証中...' : 'Google アカウントでログイン'}</span>
+      </button>
+
+      {config.providers.line && (
+        <a
+          href="/api/auth/line/start?mode=login&returnTo=/triage"
+          className="w-full h-11 px-4 bg-[#06C755] hover:bg-[#05b34c] text-[#111111] border border-[#047a34] text-sm font-semibold rounded-md transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>LINE アカウントでログイン</span>
+        </a>
+      )}
+    </div>
   );
 }
 
-export default function AuthGate({ initialConfig, initialError, onAuthenticated }: AuthGateProps) {
+export default function AuthGate({
+  initialConfig,
+  initialError,
+  onAuthenticated,
+}: Readonly<AuthGateProps>) {
   const [config, setConfig] = useState<PublicAuthConfig | null>(initialConfig ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError ?? null);
@@ -143,7 +159,7 @@ export default function AuthGate({ initialConfig, initialError, onAuthenticated 
                   外部アカウントでログイン
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Google アカウントで認証します（LINE ログインは Phase 2 対応予定）。
+                  Google または LINE アカウントで認証します。
                 </p>
               </div>
 
