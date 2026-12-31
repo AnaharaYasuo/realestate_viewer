@@ -298,8 +298,8 @@ erDiagram
 
 1. **Firebase / Identity Platform リソースの IaC 化（`terraform/firebase_auth.tf`）**:
    - `google_project_service` で `firebase.googleapis.com`・`identitytoolkit.googleapis.com`・`iamcredentials.googleapis.com` を有効化。
-   - `google_firebase_project.default`・`google_firebase_web_app.estatescope_web`・`google_identity_platform_config.default`（メール/パスワード・SMS・匿名ログインを明示無効化し `authorized_domains` を管理）・`google_secret_manager_secret.firebase_api_key`（`realestate-firebase-api-key-prod`）を Terraform で宣言管理（既存リソース向け `import` ブロック付き）。
-   - `google_identity_platform_default_supported_idp_config.google` は `TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_ID` / `TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_SECRET` 設定時に Google プロバイダを自動有効化。
+   - `google_firebase_project.default`・`google_firebase_web_app.estatescope_web`・`google_identity_platform_config.default`（メール/パスワード・SMS・匿名ログインを明示無効化し `authorized_domains` を管理）・`google_secret_manager_secret.firebase_api_key`（`realestate-firebase-api-key-prod`）を Terraform で宣言管理。
+   - `google_identity_platform_default_supported_idp_config.google` も GitHub Secrets（`TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_ID` / `TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_SECRET`）経由で Terraform 管理（Issue #109 で state へ import 済み）。
 2. **IAP 蓋の変数化**:
    - `iap_enabled = var.iap_enabled`（既定 `true`）へ変更し、`var.iap_enabled == false` の場合のみ `allUsers` へ `roles/run.invoker` を付与。
    - コンテナ環境変数から `IAP_ENABLED`・`IAP_AUDIENCE`・`ALLOWED_GOOGLE_EMAILS` を削除。
