@@ -1,29 +1,73 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SAMPLE_PROPERTIES } from '@/data/sampleProperties';
-import { verifyRequestSession } from '@/lib/auth-session';
+import {
+  OWNER_ONLY_ACCESS_ERROR_MESSAGE,
+  isOwnerOnlyAccessMode,
+  verifyRequestSession,
+} from '@/lib/auth-session';
 import { fetchPropertiesFromUpstream } from '@/lib/upstream-api';
-import type { PropertiesApiResponse } from '@/types/realestate';
+import type { PropertiesApiResponse, UserSession } from '@/types/realestate';
 
-export async function GET(req: NextRequest) {
+async function requireAuthorizedSession(
+  req: NextRequest
+): Promise<{ session: UserSession } | { errorResponse: NextResponse }> {
   const session = await verifyRequestSession(req);
   if (!session) {
-    return NextResponse.json(
-      { error: '認証が必要です。ログインしてください。' },
-      { status: 401 }
+    return {
+      errorResponse: NextResponse.json(
+        { error: '認証が必要です。ログインしてください。' },
+        { status: 401 }
+      ),
+    };
+  }
+  if (isOwnerOnlyAccessMode() && session.role !== 'admin') {
+    return {
+      errorResponse: NextResponse.json(
+        { error: OWNER_ONLY_ACCESS_ERROR_MESSAGE, code: 'OWNER_ONLY_ACCESS' },
+        { status: 403 }
+      ),
+    };
+  }
+  return { session };
+}
+
+function filterSampleProperties(params: {
+  company?: string;
+  propertyType?: string;
+  query?: string;
+}) {
+  let filtered = SAMPLE_PROPERTIES;
+  if (params.company && params.company !== 'all') {
+    filtered = filtered.filter((item) => item.company === params.company);
+  }
+  if (params.propertyType && params.propertyType !== 'all') {
+    filtered = filtered.filter((item) => item.propertyType === params.propertyType);
+  }
+  if (params.query) {
+    const q = params.query.toLowerCase();
+    filtered = filtered.filter(
+      (item) =>
+        item.propertyName.toLowerCase().includes(q) ||
+        item.address.toLowerCase().includes(q) ||
+        item.traffic.toLowerCase().includes(q)
     );
   }
+  return filtered;
+}
+
+export async function GET(req: NextRequest) {
+  const auth = await requireAuthorizedSession(req);
+  if ('errorResponse' in auth) return auth.errorResponse;
 
   const { searchParams } = new URL(req.url);
   const company = searchParams.get('company')?.trim() || undefined;
   const propertyType = searchParams.get('property_type')?.trim() || undefined;
   const query = searchParams.get('q')?.trim() || undefined;
 
-  const upstreamConfigured = Boolean(process.env.REALESTATE_API_BASE_URL?.trim());
-
-  if (upstreamConfigured) {
+  if (process.env.REALESTATE_API_BASE_URL?.trim()) {
     try {
       const upstream = await fetchPropertiesFromUpstream({
-        userEmail: session.email,
+        userEmail: auth.session.email,
         company,
         propertyType,
         query,
@@ -60,23 +104,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  let filtered = SAMPLE_PROPERTIES;
-  if (company && company !== 'all') {
-    filtered = filtered.filter((item) => item.company === company);
-  }
-  if (propertyType && propertyType !== 'all') {
-    filtered = filtered.filter((item) => item.propertyType === propertyType);
-  }
-  if (query) {
-    const q = query.toLowerCase();
-    filtered = filtered.filter(
-      (item) =>
-        item.propertyName.toLowerCase().includes(q) ||
-        item.address.toLowerCase().includes(q) ||
-        item.traffic.toLowerCase().includes(q)
-    );
-  }
-
+  const filtered = filterSampleProperties({ company, propertyType, query });
   const response: PropertiesApiResponse = {
     items: filtered,
     meta: {

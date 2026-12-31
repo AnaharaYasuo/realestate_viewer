@@ -131,6 +131,11 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
         value = var.app_origin
       }
 
+      env {
+        name  = "ACCESS_CONTROL_MODE"
+        value = var.access_control_mode
+      }
+
       dynamic "env" {
         for_each = var.line_channel_id != "" ? [1] : []
         content {

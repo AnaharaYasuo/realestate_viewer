@@ -19,6 +19,7 @@ const EMPTY_AUTH_CONFIG: PublicAuthConfig = {
   firebase: { apiKey: '', authDomain: '', projectId: '', appId: '' },
   providers: { google: false, line: false, apple: false },
   upstreamApiConfigured: false,
+  accessMode: 'public',
 };
 
 async function fetchPublicAuthConfigSafe(): Promise<PublicAuthConfig> {
@@ -88,6 +89,12 @@ export default function AuthGate({
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError ?? null);
 
   useEffect(() => {
+    if (initialError) {
+      setErrorMsg(initialError);
+    }
+  }, [initialError]);
+
+  useEffect(() => {
     if (initialConfig) return;
     let active = true;
     void fetchPublicAuthConfigSafe().then((data) => {
@@ -111,6 +118,8 @@ export default function AuthGate({
     }
   }
 
+  const isOwnerOnly = config?.accessMode === 'owner_only';
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
       <header className="w-full border-b border-slate-200 bg-white">
@@ -119,7 +128,9 @@ export default function AuthGate({
             EstateScope
           </span>
           <span className="text-xs text-slate-500 whitespace-nowrap truncate">
-            AnaharaYasuo/realestate_crawler · Firebase Auth コンソール
+            {isOwnerOnly
+              ? '限定アクセスモード（オーナー専用） · Firebase Auth'
+              : 'AnaharaYasuo/realestate_crawler · Firebase Auth コンソール'}
           </span>
         </div>
       </header>
@@ -129,7 +140,9 @@ export default function AuthGate({
           <section className="lg:col-span-6 flex flex-col justify-center space-y-6 pr-0 lg:pr-6">
             <div className="space-y-3">
               <p className="text-xs font-semibold text-[#0F4C81] tracking-wide">
-                Firebase Authentication（外部アカウント専用）
+                {isOwnerOnly
+                  ? '限定アクセスモード（オーナー専用）'
+                  : 'Firebase Authentication（外部アカウント専用）'}
               </p>
               <h1 className="text-3xl font-bold tracking-tight text-slate-900 leading-tight [text-wrap:balance]">
                 Cloud SQL 物件データと機械学習・DCF投資評価を一元閲覧
@@ -156,10 +169,12 @@ export default function AuthGate({
             <div className="space-y-6">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">
-                  外部アカウントでログイン
+                  {isOwnerOnly ? 'オーナーアカウントでログイン' : '外部アカウントでログイン'}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Google または LINE アカウントで認証します。
+                  {isOwnerOnly
+                    ? '現在は限定公開モードです。権限のある Google または連携済み LINE アカウントでログインしてください。'
+                    : 'Google または LINE アカウントで認証します。'}
                 </p>
               </div>
 

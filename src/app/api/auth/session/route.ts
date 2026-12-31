@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  OWNER_ONLY_ACCESS_ERROR_MESSAGE,
   buildSessionCookieOptions,
   createSessionFromIdToken,
   extractBearerToken,
+  isOwnerOnlyAccessMode,
   isSameOriginRequest,
   resolveSessionRole,
   verifyRequestSession,
@@ -78,6 +80,14 @@ export async function GET(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ authenticated: false, user: null }, { status: 200 });
   }
+  if (isOwnerOnlyAccessMode() && user.role !== 'admin') {
+    const res = NextResponse.json(
+      { authenticated: false, user: null, restricted: true },
+      { status: 200 }
+    );
+    res.cookies.set({ ...buildSessionCookieOptions(0), value: '' });
+    return res;
+  }
   return NextResponse.json({ authenticated: true, user }, { status: 200 });
 }
 
@@ -116,6 +126,15 @@ export async function POST(req: NextRequest) {
   try {
     const issued = await createSessionFromIdToken(idToken);
     const callerRole = resolveSessionRole(issued.user);
+
+    if (isOwnerOnlyAccessMode() && callerRole !== 'owner') {
+      const denied = NextResponse.json(
+        { error: OWNER_ONLY_ACCESS_ERROR_MESSAGE, code: 'OWNER_ONLY_ACCESS' },
+        { status: 403 }
+      );
+      denied.cookies.set({ ...buildSessionCookieOptions(0), value: '' });
+      return denied;
+    }
 
     await syncUserToBackendBestEffort({
       uid: issued.user.uid,

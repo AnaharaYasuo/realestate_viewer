@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  OWNER_ONLY_ACCESS_ERROR_MESSAGE,
+  getAccessControlMode,
   isSameOriginRequest,
+  resolveEffectiveMinRole,
   resolveSessionRole,
   verifyRequestSession,
 } from '@/lib/auth-session';
@@ -182,21 +185,37 @@ function matchAllowedRoute(method: string, segments: string[]): AllowedBackendRo
 }
 
 function enforceRoleAccess(matched: AllowedBackendRoute, callerRole: CallerRole): NextResponse | null {
-  if (matched.minRole === 'member' && callerRole === 'guest') {
+  const accessMode = getAccessControlMode();
+  const effectiveMinRole = resolveEffectiveMinRole(matched.minRole, accessMode);
+  if (effectiveMinRole === 'member' && callerRole === 'guest') {
     return NextResponse.json(
       { error: '会員ログインが必要です。', requiredRole: 'member' },
       { status: 401 }
     );
   }
-  if (matched.minRole === 'owner' && callerRole === 'guest') {
+  if (effectiveMinRole === 'owner' && callerRole === 'guest') {
     return NextResponse.json(
-      { error: 'オーナー権限でのログインが必要です。', requiredRole: 'owner' },
+      {
+        error:
+          accessMode === 'owner_only'
+            ? OWNER_ONLY_ACCESS_ERROR_MESSAGE
+            : 'オーナー権限でのログインが必要です。',
+        requiredRole: 'owner',
+        ...(accessMode === 'owner_only' ? { code: 'OWNER_ONLY_ACCESS' } : {}),
+      },
       { status: 401 }
     );
   }
-  if (matched.minRole === 'owner' && callerRole !== 'owner') {
+  if (effectiveMinRole === 'owner' && callerRole !== 'owner') {
     return NextResponse.json(
-      { error: 'この操作はオーナー専用です（403 Forbidden）。', requiredRole: 'owner' },
+      {
+        error:
+          accessMode === 'owner_only'
+            ? OWNER_ONLY_ACCESS_ERROR_MESSAGE
+            : 'この操作はオーナー専用です（403 Forbidden）。',
+        requiredRole: 'owner',
+        ...(accessMode === 'owner_only' ? { code: 'OWNER_ONLY_ACCESS' } : {}),
+      },
       { status: 403 }
     );
   }

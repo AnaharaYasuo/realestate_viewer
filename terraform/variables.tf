@@ -78,3 +78,14 @@ variable "line_channel_id" {
   description = "Optional LINE Login Channel ID (Phase 2; when non-empty, mounts LINE_CHANNEL_ID and LINE_CHANNEL_SECRET on Cloud Run)"
   default     = ""
 }
+
+variable "access_control_mode" {
+  type        = string
+  description = "Application-level access gate mode (owner_only = closed owner-only mode with Firebase Auth UI, public = public guest browse + login)"
+  default     = "owner_only"
+
+  validation {
+    condition     = contains(["owner_only", "public"], var.access_control_mode)
+    error_message = "access_control_mode must be either \"owner_only\" or \"public\"."
+  }
+}
