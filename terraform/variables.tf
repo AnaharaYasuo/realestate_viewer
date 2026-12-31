@@ -18,8 +18,8 @@ variable "environment" {
 
 variable "iap_enabled" {
   type        = bool
-  description = "Infrastructure-level Cloud Run Native IAP gate (true = closed beta, false = public web)"
-  default     = true
+  description = "Infrastructure-level Cloud Run Native IAP gate (true = legacy IAP gate, false = app-level Firebase Auth gate with ACCESS_CONTROL_MODE)"
+  default     = false
 }
 
 variable "allowed_google_emails" {
