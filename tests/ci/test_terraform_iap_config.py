@@ -70,7 +70,9 @@ class TestTerraformIapConfig(unittest.TestCase):
         self.assertIn('role      = "roles/secretmanager.secretAccessor"', fb_tf)
 
         cloud_run_tf = (REPO_ROOT / "terraform" / "cloud_run_web_service.tf").read_text(encoding="utf-8")
-        self.assertIn("iap_enabled = var.iap_enabled", cloud_run_tf)
+        self.assertIn("iap_enabled", cloud_run_tf)
+        self.assertIn("= var.iap_enabled", cloud_run_tf)
+        self.assertIn("invoker_iam_disabled = !var.iap_enabled", cloud_run_tf)
         self.assertIn('name = "FIREBASE_API_KEY"', cloud_run_tf)
         self.assertIn('name  = "FIREBASE_AUTH_DOMAIN"', cloud_run_tf)
         self.assertNotIn('name  = "IAP_ENABLED"', cloud_run_tf)

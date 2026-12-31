@@ -383,5 +383,5 @@ erDiagram
 ### Phase 3: 一般公開準備（`realestate_viewer#118`）＆ アプリ側オーナー限定モード（`#121`）・IAP 廃止
 1. **公開ゲスト向けエンドポイントの短時間キャッシュ＆レート制限（完了・`#118`）**: `src/lib/public-endpoint-guard.ts` および `src/app/api/backend/[...path]/route.ts` にて `viewer/properties`（30秒）・`viewer/market-stats`（60秒）の `guest` 限定短時間キャッシュおよび IP ベース固定ウィンドウレート制限（`429` + `Retry-After` + `X-RateLimit-*`）を実装。
 2. **退会 UI・API（完了・`#118`）**: `src/lib/account-deletion.ts`・`DELETE /api/auth/account`（CSRF・確認語・直近5分再認証チェック・Cloud SQL 削除 → Firebase 失効＆削除 → Cookie 破棄）および `/settings` の `AccountDeletionCard`（ネイティブ `<dialog>` 確認モーダル・再認証導線）を実装。
-3. **アプリ側オーナー限定アクセスモード（`#121`）**: `ACCESS_CONTROL_MODE=owner_only` を導入し、IAP の固定英語エラー（Error code 11 等）と二重ログインを排除しつつ、アプリ層（Firebase Auth + `OwnerAccessGuard` + 全 API オーナー検証）でクローズド保護を維持。ゼロ露出のため Step 1 で本モードを先行本番デプロイし、Step 2 の後続 PR で Terraform `iap_enabled = false` へ切り替える。
-4. **将来一般公開・モバイル対応**: 一般公開時は `access_control_mode = "public"` へ変更するだけで切替可能。React Native アプリ着手時に Sign in with Apple プロバイダを有効化。
+3. **アプリ側オーナー限定アクセスモード（完了・`#121`）＆ Cloud Run IAP 無効化（`#124`）**: `ACCESS_CONTROL_MODE=owner_only` を先行本番デプロイした上で、Terraform にて `iap_enabled = false`・`invoker_iam_disabled = !var.iap_enabled` へ切り替え。IAP の固定英語エラー（Error code 11 等）と二重ログインを完全に排除しつつ、アプリ層（Firebase Auth + `OwnerAccessGuard` + 全 API オーナー検証）でクローズド保護を維持。
+4. **将来一般公開・モバイル対応**: 一般公開時は Terraform の `access_control_mode = "public"` へ変更するだけで切替可能。React Native アプリ着手時に Sign in with Apple プロバイダを有効化。
