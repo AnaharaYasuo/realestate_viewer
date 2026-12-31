@@ -62,6 +62,8 @@ class TestTerraformIapConfig(unittest.TestCase):
         self.assertIn('resource "google_firebase_project" "default"', fb_tf)
         self.assertIn('resource "google_firebase_web_app" "estatescope_web"', fb_tf)
         self.assertIn('resource "google_identity_platform_config" "default"', fb_tf)
+        self.assertIn('resource "google_identity_platform_default_supported_idp_config" "google"', fb_tf)
+        self.assertIn('idp_id        = "google.com"', fb_tf)
         self.assertIn('resource "google_secret_manager_secret" "firebase_api_key"', fb_tf)
         self.assertIn('role    = "roles/firebaseauth.editor"', fb_tf)
         self.assertIn('role               = "roles/iam.serviceAccountTokenCreator"', fb_tf)
