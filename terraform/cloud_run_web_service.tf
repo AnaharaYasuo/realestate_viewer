@@ -39,10 +39,11 @@ resource "google_secret_manager_secret_iam_member" "viewer_invoker_estimation_ap
 resource "google_cloud_run_v2_service" "viewer_web_service" {
   provider = google-beta
 
-  name        = "realestate-web-${var.environment}"
-  location    = var.region
-  ingress     = "INGRESS_TRAFFIC_ALL"
-  iap_enabled = var.iap_enabled
+  name                 = "realestate-web-${var.environment}"
+  location             = var.region
+  ingress              = "INGRESS_TRAFFIC_ALL"
+  iap_enabled          = var.iap_enabled
+  invoker_iam_disabled = !var.iap_enabled
 
   depends_on = [
     google_project_service.iap_api,
