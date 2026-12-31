@@ -37,7 +37,7 @@ const ALLOWED_ROUTES: AllowedBackendRoute[] = [
   },
   {
     methods: new Set(['GET']),
-    pattern: /^viewer\/properties\/[0-9]{1,20}\/dcf-breakdown$/,
+    pattern: /^viewer\/properties\/\d{1,20}\/dcf-breakdown$/,
     timeoutMs: 15_000,
     minRole: 'guest',
   },

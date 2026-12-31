@@ -29,10 +29,10 @@ async function fetchAllowlistEntries(): Promise<{ entries?: AllowlistEntry[]; er
 function AllowlistTableRows({
   loading,
   entries,
-}: {
+}: Readonly<{
   loading: boolean;
   entries: AllowlistEntry[];
-}) {
+}>) {
   if (loading) {
     return (
       <tr>
@@ -77,7 +77,7 @@ function AllowlistTableRows({
   );
 }
 
-export default function AllowlistAdminView({ currentUser }: AllowlistAdminViewProps) {
+export default function AllowlistAdminView({ currentUser }: Readonly<AllowlistAdminViewProps>) {
   const [entries, setEntries] = useState<AllowlistEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

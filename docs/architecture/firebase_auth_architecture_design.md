@@ -305,7 +305,7 @@ erDiagram
    - コンテナ環境変数から `IAP_ENABLED`・`IAP_AUDIENCE`・`ALLOWED_GOOGLE_EMAILS` を削除。
 3. **Firebase Admin SDK 用 IAM 権限（鍵ファイルレス ADC）**:
    - Cloud Run 実行 SA（`viewer-api-invoker-${var.environment}`）へ以下を付与：
-     - `roles/firebaseauth.admin`
+     - `roles/firebaseauth.editor`
      - **`roles/iam.serviceAccountTokenCreator`**（鍵ファイルなし ADC で `createCustomToken()` の `signBlob` を実行するために必須）
      - `roles/secretmanager.secretAccessor`（`realestate-firebase-api-key-${var.environment}` 参照用）
 4. **環境変数・Secret Manager 一覧**（ビルド引数なし Docker イメージ運用のため Cloud Run 実行時環境変数で注入し、`InvestorLayout` と `/api/auth/config` 経由でクライアントへ供給）:

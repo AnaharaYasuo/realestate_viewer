@@ -36,7 +36,7 @@ function parseServiceAccountFromEnv(): {
     const clientEmail = typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '';
     const privateKey =
       typeof parsed.private_key === 'string'
-        ? parsed.private_key.replace(/\\n/g, '\n').trim()
+        ? parsed.private_key.replaceAll('\\n', '\n').trim()
         : '';
     const projectId = typeof parsed.project_id === 'string' ? parsed.project_id.trim() : undefined;
     if (!clientEmail || !privateKey) return null;

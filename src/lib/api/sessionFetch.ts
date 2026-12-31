@@ -29,14 +29,12 @@ export function createSessionFetcher(options: SessionFetcherOptions): FetchLike 
   let inflightRefresh: Promise<boolean> | null = null;
 
   async function runSingleFlightRefresh(): Promise<boolean> {
-    if (!inflightRefresh) {
-      inflightRefresh = options
-        .refreshSession()
-        .catch(() => false)
-        .finally(() => {
-          inflightRefresh = null;
-        });
-    }
+    inflightRefresh ??= options
+      .refreshSession()
+      .catch(() => false)
+      .finally(() => {
+        inflightRefresh = null;
+      });
     return inflightRefresh;
   }
 

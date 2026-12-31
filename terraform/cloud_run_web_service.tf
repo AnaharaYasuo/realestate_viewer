@@ -48,7 +48,7 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
     google_project_service.iap_api,
     google_secret_manager_secret_iam_member.viewer_invoker_estimation_api_key,
     google_secret_manager_secret_iam_member.viewer_invoker_firebase_api_key,
-    google_project_iam_member.viewer_invoker_firebase_auth_admin,
+    google_project_iam_member.viewer_invoker_firebase_auth_editor,
   ]
 
   lifecycle {

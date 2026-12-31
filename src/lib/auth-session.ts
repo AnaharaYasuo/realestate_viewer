@@ -3,9 +3,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getFirebaseAdminAuth, getFirebaseProjectId } from '@/lib/firebase-admin';
 import type { FirebasePublicConfig } from '@/lib/firebase-client';
 import type { UserSession } from '@/types/realestate';
-import { isSameOriginRequest } from './csrf';
-
-export { isSameOriginRequest };
+export { isSameOriginRequest } from './csrf';
 
 export const SESSION_COOKIE_NAME = 'es_session';
 const DEFAULT_SESSION_MAX_AGE_DAYS = 5;
@@ -87,7 +85,7 @@ export function buildSessionCookieOptions(maxAgeSeconds: number) {
 
 export function extractBearerToken(req: NextRequest): string | null {
   const header = req.headers.get('authorization');
-  if (!header || !header.startsWith('Bearer ')) return null;
+  if (!header?.startsWith('Bearer ')) return null;
   return header.slice(7).trim() || null;
 }
 
@@ -96,9 +94,9 @@ export function extractSessionCookie(req: NextRequest): string | null {
 }
 
 function resolveProvider(decoded: DecodedIdToken): UserSession['provider'] {
-  const raw = String(
-    decoded.firebase?.sign_in_provider || (decoded as Record<string, unknown>).provider || ''
-  ).toLowerCase();
+  const customProvider = (decoded as Record<string, unknown>).provider;
+  const fallbackProvider = typeof customProvider === 'string' ? customProvider : '';
+  const raw = String(decoded.firebase?.sign_in_provider || fallbackProvider).toLowerCase();
   if (raw.includes('google')) return 'google';
   if (raw.includes('line')) return 'line';
   if (raw.includes('apple')) return 'apple';
@@ -106,7 +104,8 @@ function resolveProvider(decoded: DecodedIdToken): UserSession['provider'] {
 }
 
 export function mapDecodedTokenToUserSession(decoded: DecodedIdToken): UserSession {
-  const roleClaim = String((decoded as Record<string, unknown>).role || '').toLowerCase();
+  const rawRole = (decoded as Record<string, unknown>).role;
+  const roleClaim = typeof rawRole === 'string' ? rawRole.toLowerCase() : '';
   const isOwner = roleClaim === 'owner' || roleClaim === 'admin';
   const email = typeof decoded.email === 'string' ? decoded.email.toLowerCase() : '';
   const name =

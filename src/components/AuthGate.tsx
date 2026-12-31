@@ -34,11 +34,11 @@ function AuthGateAction({
   config,
   submitting,
   onSignIn,
-}: {
+}: Readonly<{
   config: PublicAuthConfig | null;
   submitting: boolean;
   onSignIn: () => void;
-}) {
+}>) {
   if (config === null) {
     return (
       <div className="h-24 flex items-center justify-center text-xs text-slate-500">

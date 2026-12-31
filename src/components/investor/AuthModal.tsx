@@ -20,11 +20,11 @@ function ModalSignInAction({
   configured,
   submitting,
   onLogin,
-}: {
+}: Readonly<{
   configured: boolean;
   submitting: boolean;
   onLogin: () => void;
-}) {
+}>) {
   if (!configured) {
     return (
       <div className="p-3.5 rounded-lg bg-[#fdeeee] border border-[#ce0000] text-[13px] text-[#a90000] leading-relaxed">

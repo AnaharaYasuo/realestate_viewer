@@ -128,11 +128,11 @@ resource "google_secret_manager_secret_iam_member" "viewer_invoker_firebase_api_
 }
 
 # Keyless ADC permissions for Firebase Admin SDK on Cloud Run
-# - roles/firebaseauth.admin: createSessionCookie, verifySessionCookie(checkRevoked=true), revokeRefreshTokens
+# - roles/firebaseauth.editor: createSessionCookie, verifySessionCookie(checkRevoked=true), revokeRefreshTokens
 # - roles/iam.serviceAccountTokenCreator (self): signBlob for Phase 2 LINE createCustomToken()
-resource "google_project_iam_member" "viewer_invoker_firebase_auth_admin" {
+resource "google_project_iam_member" "viewer_invoker_firebase_auth_editor" {
   project = var.project_id
-  role    = "roles/firebaseauth.admin"
+  role    = "roles/firebaseauth.editor"
   member  = "serviceAccount:${data.google_service_account.viewer_invoker.email}"
 }
 
