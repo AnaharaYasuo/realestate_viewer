@@ -1,0 +1,15 @@
+#!/bin/sh
+# .githooks/pre-commit
+# Enforce local SonarLint checks (TypeScript/TSX/JS Cognitive Complexity <= 15) on staged files (Issue #106).
+
+set -e
+
+if [ "${SKIP_SONAR_CHECK:-0}" = "1" ] || [ "${SKIP_LOCAL_PRE_PUSH_CHECK:-0}" = "1" ]; then
+    echo "⚠️  SKIP_SONAR_CHECK is enabled. Bypassing pre-commit local SonarLint check."
+    exit 0
+fi
+
+if [ -f "scripts/ci/local_pre_push_check.py" ]; then
+    python3 scripts/ci/local_pre_push_check.py --staged
+fi
+exit 0

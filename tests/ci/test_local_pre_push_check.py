@@ -75,6 +75,20 @@ class TestLocalPrePushCheckAndCI(unittest.TestCase):
         ])
         self.assertEqual(errs_ok, [])
 
+    def test_pre_commit_hook_exists_executable_and_runs_staged_sonar(self) -> None:
+        import os
+
+        pre_commit = REPO_ROOT / ".githooks" / "pre-commit"
+        self.assertTrue(pre_commit.is_file(), ".githooks/pre-commit must exist")
+        self.assertTrue(os.access(pre_commit, os.X_OK), ".githooks/pre-commit must be executable")
+        text = pre_commit.read_text(encoding="utf-8")
+        self.assertIn("local_pre_push_check.py --staged", text)
+
+    def test_hook_guard_wires_local_sonar_on_commit_and_push(self) -> None:
+        guard_text = (REPO_ROOT / ".agents" / "scripts" / "hook_guard.py").read_text(encoding="utf-8")
+        self.assertIn("_check_local_sonar_for_git_cmd(cmd, staged=True)", guard_text)
+        self.assertIn("_check_local_sonar_for_git_cmd(cmd, staged=False)", guard_text)
+
 
 if __name__ == "__main__":
     unittest.main()
