@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuthorizedSession, resolveSessionRole } from '@/lib/auth-server';
+import {
+  isSameOriginRequest,
+  resolveSessionRole,
+  verifyRequestSession,
+} from '@/lib/auth-session';
 import {
   cleanApiKey,
   getCloudRunIdTokenHeader,
@@ -33,11 +37,23 @@ const ALLOWED_ROUTES: AllowedBackendRoute[] = [
   },
   {
     methods: new Set(['GET']),
-    pattern: /^viewer\/properties\/[0-9]{1,20}\/dcf-breakdown$/,
+    pattern: /^viewer\/properties\/\d{1,20}\/dcf-breakdown$/,
     timeoutMs: 15_000,
     minRole: 'guest',
   },
   // Member / Owner
+  {
+    methods: new Set(['GET']),
+    pattern: /^viewer\/me$/,
+    timeoutMs: 15_000,
+    minRole: 'member',
+  },
+  {
+    methods: new Set(['DELETE']),
+    pattern: /^viewer\/users\/me$/,
+    timeoutMs: 15_000,
+    minRole: 'member',
+  },
   {
     methods: new Set(['GET', 'POST']),
     pattern: /^viewer\/profiles$/,
@@ -155,7 +171,14 @@ async function handleProxy(
     );
   }
 
-  const session = await requireAuthorizedSession(req);
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: '不正なオリジンからのリクエストです（CSRF 検証エラー）。' },
+      { status: 403 }
+    );
+  }
+
+  const session = await verifyRequestSession(req);
   const callerRole = resolveSessionRole(session);
 
   if (matched.minRole === 'member' && callerRole === 'guest') {
@@ -238,6 +261,10 @@ async function handleProxy(
     Accept: 'application/json',
     'X-Viewer-Role': callerRole,
   };
+  // Always identify authenticated users by canonical Firebase UID (never forward IAP headers)
+  if (session?.uid) {
+    headers['X-Viewer-User-Id'] = session.uid;
+  }
   if (session?.email) {
     headers['X-Viewer-User-Email'] = session.email;
   }
@@ -248,11 +275,6 @@ async function handleProxy(
   const apiKey = cleanApiKey(process.env.REALESTATE_API_KEY);
   if (apiKey) {
     headers['X-API-KEY'] = apiKey;
-  }
-
-  const iapJwt = req.headers.get('x-goog-iap-jwt-assertion')?.trim();
-  if (iapJwt) {
-    headers['X-Goog-IAP-JWT-Assertion'] = iapJwt;
   }
 
   try {

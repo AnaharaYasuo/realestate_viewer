@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-30T17:05:00Z",
-  "last_change_summary": "Issue #94 (extends Issue #85 & Issue #76): Separated uncapped hybrid site pickup (absolute quality line x top P% site_top_percentile) from Slack Stage 2 quota on /triage and /settings/filters.",
+  "last_synced_at": "2026-12-31T01:05:00Z",
+  "last_change_summary": "Issue #101 (extends Issue #94, Issue #85 & Issue #76): Migrated AuthModal & /settings/admin AllowlistAdminView from legacy IAP/custom HMAC to Firebase Authentication (external accounts only: Google Phase 1, read-only Firebase Users view).",
   "screens": [
     {
       "id": "node_5964822641581719026",

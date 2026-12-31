@@ -1,19 +1,6 @@
 import { NextResponse } from 'next/server';
-import {
-  getPublicGoogleClientId,
-  isGoogleOAuthConfigured,
-  isIapAudienceConfigured,
-  isIapEnabled,
-  isPreviewLoginEnabled,
-} from '@/lib/auth-server';
+import { getPublicAuthConfig } from '@/lib/auth-session';
 
 export async function GET() {
-  return NextResponse.json({
-    iapEnabled: isIapEnabled(),
-    iapAudienceConfigured: isIapAudienceConfigured(),
-    googleOAuthConfigured: isGoogleOAuthConfigured(),
-    googleClientId: getPublicGoogleClientId(),
-    previewLoginEnabled: isPreviewLoginEnabled(),
-    upstreamApiConfigured: Boolean(process.env.REALESTATE_API_BASE_URL?.trim()),
-  });
+  return NextResponse.json(getPublicAuthConfig(), { status: 200 });
 }

@@ -101,14 +101,20 @@
 
 ---
 
-## 6. 本番 Cloud Run IAP 認証・ログインモーダル仕様 (Issue #24)
+## 6. Firebase Authentication 認証・セッション管理・ログインモーダル仕様 (Issue #100 / #101)
 
-- **IAP JWT 公開鍵検証 (`src/lib/auth-server.ts`)**:
-  - `IAP_ENABLED=true` 稼働時は `X-Goog-IAP-JWT-Assertion` を `OAuth2Client.verifySignedJwtWithCertsAsync` で暗号学的に検証する（署名なしヘッダーへのフォールバック禁止）。
-  - 公開鍵は `https://www.gstatic.com/iap/verify/public_key`（`Record<kid, pem>` マップ形式）を取得して渡すこと（`public_key-jwk` の `{ keys: [...] }` ラッパーは `certs[kid]` 参照に失敗するため使用禁止）。
-  - `iss` は `https://cloud.google.com/iap`、`aud` は `IAP_AUDIENCE`（`/projects/<PROJECT_NUMBER>/locations/<REGION>/services/realestate-web-<ENV>`）を厳密照合し、失敗理由は `console.error` に記録する。
-- **本番ログインモーダル (`src/components/investor/AuthModal.tsx`)**:
-  - `previewLoginEnabled === false` の本番環境では `/api/auth/preview-login` 送信フォームを非表示とし、Google Cloud IAP 自動認証の案内・`iapError` 表示・`GET /api/auth/session` の再確認ボタン（`IAP 認証を再確認`）を提供する。
+- **アプリ内認証とインフラ IAP の完全分離**:
+  - Cloud Run Native IAP はクローズドβ期間中のインフラアクセス制御（`terraform/variables.tf` の `var.iap_enabled = true`）のみに専念させ、アプリコード内の IAP JWT 検証・`X-Goog-IAP-JWT-Assertion` 転送・独自 HMAC セッショントークン（`src/lib/auth-server.ts`）・`preview-login`・インメモリ許可リストを全廃止した。
+  - 詳細設計正本: [`docs/architecture/firebase_auth_architecture_design.md`](../architecture/firebase_auth_architecture_design.md)。
+- **Firebase Session Cookie 検証 (`src/lib/auth-session.ts`, `src/lib/firebase-admin.ts`)**:
+  - `POST /api/auth/session` で Firebase ID Token を検証し、`HttpOnly; Secure; SameSite=Lax` の `es_session` Cookie（既定 5 日）を発行してバックエンド `POST /api/viewer/users/sync` へユーザー同期する。
+  - 全保護 API・BFF プロキシ（`/api/backend/*`）は `verifySessionCookie(cookie, /* checkRevoked= */ true)` と CSRF 同一オリジン検証（`isSameOriginRequest`）を実施し、`X-Viewer-User-Id`（`firebase_uid`）をバックエンドへ伝達する。
+  - `POST /api/auth/logout?all=true` で `revokeRefreshTokens(uid)` による全端末即時失効に対応する。
+- **Single-Flight 401 自動リフレッシュ (`src/lib/api/sessionFetch.ts`)**:
+  - Cookie 期限切れ等で `401` を受信した場合、並列リクエスト間でリフレッシュを 1 回に集約し、`auth.currentUser.getIdToken(true)` → `POST /api/auth/session` で Cookie を無停止再発行して元リクエストを 1 回だけ自動リトライする。リフレッシュ失敗時は `guest` 化して `AuthModal` を自動表示する。
+- **ログインモーダル (`src/components/investor/AuthModal.tsx`)**:
+  - 外部アカウント認証のみ対応（Phase 1: Google ログイン / Phase 2: LINE ログイン予定）。メール/パスワード・SMS 認証は提供しない。
+  - オーナーロール付与は Firebase Custom Claims 管理 CLI（`scripts/set-owner-claim.mjs`）で行う。
 
 ---
 

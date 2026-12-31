@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuthorizedSession } from '@/lib/auth-server';
+import { isSameOriginRequest, verifyRequestSession } from '@/lib/auth-session';
 
 const FIGMA_API_ORIGIN = 'https://api.figma.com';
 const FILE_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -89,7 +89,7 @@ async function figmaGet<T>(
 }
 
 export async function GET(req: NextRequest) {
-  const session = await requireAuthorizedSession(req);
+  const session = await verifyRequestSession(req);
   if (!session) {
     return NextResponse.json({ error: '認証が必要です。' }, { status: 401 });
   }
@@ -135,7 +135,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await requireAuthorizedSession(req);
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ error: 'CSRF 検証エラーです。' }, { status: 403 });
+  }
+  const session = await verifyRequestSession(req);
   if (!session) {
     return NextResponse.json({ error: '認証が必要です。' }, { status: 401 });
   }

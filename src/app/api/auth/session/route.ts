@@ -1,63 +1,148 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isIapEnabled, issueSessionToken, verifyIapHeaders } from '@/lib/auth-server';
+import {
+  buildSessionCookieOptions,
+  createSessionFromIdToken,
+  extractBearerToken,
+  isSameOriginRequest,
+  resolveSessionRole,
+  verifyRequestSession,
+} from '@/lib/auth-session';
+import {
+  cleanApiKey,
+  getCloudRunIdTokenHeader,
+  validateUpstreamBaseUrl,
+} from '@/lib/upstream-api';
 
-/**
- * Auto-authenticates users arriving through Google Cloud IAP (Cloud Run native IAP)
- * without requiring any manual login form or OAuth Client ID setup.
- */
-export async function GET(req: NextRequest) {
-  if (!isIapEnabled()) {
-    return NextResponse.json({
-      authenticated: false,
-      iapEnabled: false,
-    });
-  }
-
-  const result = await verifyIapHeaders(req);
-  if (result.status === 'ok') {
-    const issued = issueSessionToken({
-      email: result.user.email,
-      name: result.user.name,
-      role: result.user.role,
-      authMode: 'iap',
-    });
-    return NextResponse.json({
-      authenticated: true,
-      iapEnabled: true,
-      token: issued.token,
-      user: issued.user,
-    });
-  }
-
-  if (result.status === 'misconfigured') {
-    return NextResponse.json(
-      {
-        authenticated: false,
-        iapEnabled: true,
-        error:
-          'サーバー設定エラー: IAP_ENABLED=true ですが IAP_AUDIENCE が未設定のため、署名検証を完了できません。',
-      },
-      { status: 503 }
+async function syncUserToBackendBestEffort(params: {
+  uid: string;
+  email: string;
+  name: string;
+  role: 'member' | 'owner';
+  provider: string;
+  providerSub: string;
+}): Promise<void> {
+  const rawBase = process.env.REALESTATE_API_BASE_URL?.trim();
+  if (!rawBase) return;
+  try {
+    const baseUrl = validateUpstreamBaseUrl(rawBase);
+    const endpoint = new URL('/api/viewer/users/sync', baseUrl);
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Viewer-User-Id': params.uid,
+      'X-Viewer-Role': params.role,
+    };
+    if (params.email) {
+      headers['X-Viewer-User-Email'] = params.email;
+    }
+    const apiKey = cleanApiKey(process.env.REALESTATE_API_KEY);
+    if (apiKey) {
+      headers['X-API-KEY'] = apiKey;
+    }
+    const gcpAuth = await getCloudRunIdTokenHeader(baseUrl.origin);
+    if (gcpAuth) {
+      headers['X-Serverless-Authorization'] = gcpAuth;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      await fetch(endpoint.toString(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: params.email,
+          displayName: params.name,
+          provider: params.provider === 'unknown' ? '' : params.provider,
+          providerSub: params.providerSub,
+        }),
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    console.warn(
+      '[FirebaseAuth] Best-effort backend user sync failed:',
+      err instanceof Error ? err.message : String(err)
     );
   }
+}
 
-  if (result.status === 'forbidden') {
+/**
+ * GET /api/auth/session
+ * Verifies the HttpOnly Firebase session cookie and returns current user state.
+ */
+export async function GET(req: NextRequest) {
+  const user = await verifyRequestSession(req);
+  if (!user) {
+    return NextResponse.json({ authenticated: false, user: null }, { status: 200 });
+  }
+  return NextResponse.json({ authenticated: true, user }, { status: 200 });
+}
+
+async function extractIdTokenFromRequest(req: NextRequest): Promise<string | null> {
+  const bearer = extractBearerToken(req);
+  if (bearer && bearer.length >= 20) return bearer;
+  try {
+    const body = (await req.json()) as { idToken?: unknown };
+    const candidate = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+    return candidate.length >= 20 ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST /api/auth/session
+ * Exchanges a verified Firebase ID Token for an HttpOnly, Secure, SameSite=Lax Firebase Session Cookie.
+ */
+export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
     return NextResponse.json(
-      {
-        authenticated: false,
-        iapEnabled: true,
-        error: `アカウント ${result.email} は許可リスト（ALLOWED_GOOGLE_EMAILS）に登録されていません。`,
-      },
+      { error: '不正なオリジンからのリクエストです（CSRF 検証エラー）。' },
       { status: 403 }
     );
   }
 
-  return NextResponse.json(
-    {
-      authenticated: false,
-      iapEnabled: true,
-      error: 'Google Cloud IAP の署名付き認証ヘッダー（X-Goog-IAP-JWT-Assertion）が確認できませんでした。',
-    },
-    { status: 401 }
-  );
+  const idToken = await extractIdTokenFromRequest(req);
+  if (!idToken) {
+    return NextResponse.json(
+      { error: '有効な Firebase ID トークンが指定されていません。' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const issued = await createSessionFromIdToken(idToken);
+    const callerRole = resolveSessionRole(issued.user);
+
+    await syncUserToBackendBestEffort({
+      uid: issued.user.uid,
+      email: issued.user.email,
+      name: issued.user.name,
+      role: callerRole === 'owner' ? 'owner' : 'member',
+      provider: issued.user.provider || 'unknown',
+      providerSub: issued.providerSub,
+    });
+
+    const response = NextResponse.json(
+      { authenticated: true, user: issued.user },
+      { status: 200 }
+    );
+    response.cookies.set({
+      ...buildSessionCookieOptions(issued.maxAgeSeconds),
+      value: issued.cookieValue,
+    });
+    return response;
+  } catch (err) {
+    console.warn(
+      '[FirebaseAuth] Failed to create session cookie:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return NextResponse.json(
+      { error: 'Firebase 認証トークンの検証に失敗しました。再度ログインしてください。' },
+      { status: 401 }
+    );
+  }
 }

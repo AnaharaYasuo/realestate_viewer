@@ -48,6 +48,37 @@ class TestTerraformIapConfig(unittest.TestCase):
                 env.get("TF_VAR_iap_oauth_client_secret"),
                 "${{ secrets.TF_VAR_IAP_OAUTH_CLIENT_SECRET || '' }}",
             )
+            self.assertEqual(
+                env.get("TF_VAR_firebase_google_oauth_client_id"),
+                "${{ secrets.TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_ID || '' }}",
+            )
+            self.assertEqual(
+                env.get("TF_VAR_firebase_google_oauth_client_secret"),
+                "${{ secrets.TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_SECRET || '' }}",
+            )
+
+    def test_firebase_auth_tf_defines_external_only_auth_and_keyless_adc_iam(self) -> None:
+        fb_tf = (REPO_ROOT / "terraform" / "firebase_auth.tf").read_text(encoding="utf-8")
+        self.assertIn('resource "google_firebase_project" "default"', fb_tf)
+        self.assertIn('resource "google_firebase_web_app" "estatescope_web"', fb_tf)
+        self.assertIn('resource "google_identity_platform_config" "default"', fb_tf)
+        self.assertIn('resource "google_secret_manager_secret" "firebase_api_key"', fb_tf)
+        self.assertIn('role    = "roles/firebaseauth.editor"', fb_tf)
+        self.assertIn('role               = "roles/iam.serviceAccountTokenCreator"', fb_tf)
+        self.assertIn('role      = "roles/secretmanager.secretAccessor"', fb_tf)
+
+        cloud_run_tf = (REPO_ROOT / "terraform" / "cloud_run_web_service.tf").read_text(encoding="utf-8")
+        self.assertIn("iap_enabled = var.iap_enabled", cloud_run_tf)
+        self.assertIn('name = "FIREBASE_API_KEY"', cloud_run_tf)
+        self.assertIn('name  = "FIREBASE_AUTH_DOMAIN"', cloud_run_tf)
+        self.assertNotIn('name  = "IAP_ENABLED"', cloud_run_tf)
+        self.assertNotIn('name  = "IAP_AUDIENCE"', cloud_run_tf)
+
+        vars_text = (REPO_ROOT / "terraform" / "variables.tf").read_text(encoding="utf-8")
+        self.assertIn('variable "iap_enabled"', vars_text)
+        self.assertIn('variable "firebase_google_oauth_client_id"', vars_text)
+        self.assertIn('variable "firebase_google_oauth_client_secret"', vars_text)
+        self.assertGreaterEqual(vars_text.count("sensitive   = true"), 4)
 
 
 if __name__ == "__main__":

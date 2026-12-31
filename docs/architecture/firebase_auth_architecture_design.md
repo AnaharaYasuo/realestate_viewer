@@ -294,23 +294,28 @@ erDiagram
 3. **OpenAPI 3.0 同期**:
    - `src/crawler/scripts/generate_swagger_spec.py` を更新し、`docs/api/openapi.yaml` を同期する。
 
-### 6.3 Terraform / GCP IAM / Secret Manager（[`terraform/cloud_run_web_service.tf`](../../terraform/cloud_run_web_service.tf)）
+### 6.3 Terraform / GCP IAM / Secret Manager（[`terraform/firebase_auth.tf`](../../terraform/firebase_auth.tf), [`terraform/cloud_run_web_service.tf`](../../terraform/cloud_run_web_service.tf)）
 
-1. **IAP 蓋の変数化**:
+1. **Firebase / Identity Platform リソースの IaC 化（`terraform/firebase_auth.tf`）**:
+   - `google_project_service` で `firebase.googleapis.com`・`identitytoolkit.googleapis.com`・`iamcredentials.googleapis.com` を有効化。
+   - `google_firebase_project.default`・`google_firebase_web_app.estatescope_web`・`google_identity_platform_config.default`（メール/パスワード・SMS・匿名ログインを明示無効化し `authorized_domains` を管理）・`google_secret_manager_secret.firebase_api_key`（`realestate-firebase-api-key-prod`）を Terraform で宣言管理（既存リソース向け `import` ブロック付き）。
+   - `google_identity_platform_default_supported_idp_config.google` は `TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_ID` / `TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_SECRET` 設定時に Google プロバイダを自動有効化。
+2. **IAP 蓋の変数化**:
    - `iap_enabled = var.iap_enabled`（既定 `true`）へ変更し、`var.iap_enabled == false` の場合のみ `allUsers` へ `roles/run.invoker` を付与。
    - コンテナ環境変数から `IAP_ENABLED`・`IAP_AUDIENCE`・`ALLOWED_GOOGLE_EMAILS` を削除。
-2. **Firebase Admin SDK 用 IAM 権限（鍵ファイルレス ADC）**:
+3. **Firebase Admin SDK 用 IAM 権限（鍵ファイルレス ADC）**:
    - Cloud Run 実行 SA（`viewer-api-invoker-${var.environment}`）へ以下を付与：
-     - `roles/firebaseauth.admin`
+     - `roles/firebaseauth.editor`
      - **`roles/iam.serviceAccountTokenCreator`**（鍵ファイルなし ADC で `createCustomToken()` の `signBlob` を実行するために必須）
-3. **環境変数・Secret Manager 一覧**:
+     - `roles/secretmanager.secretAccessor`（`realestate-firebase-api-key-${var.environment}` 参照用）
+4. **環境変数・Secret Manager 一覧**（ビルド引数なし Docker イメージ運用のため Cloud Run 実行時環境変数で注入し、`InvestorLayout` と `/api/auth/config` 経由でクライアントへ供給）:
 
 | 変数名 | 種別 | Phase | 用途 |
 | :--- | :--- | :--- | :--- |
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | 環境変数（公開可） | Phase 1 | Firebase Web SDK 設定 |
-| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | 環境変数（公開可） | Phase 1 | Firebase Web SDK 設定 |
-| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | 環境変数（公開可） | Phase 1 | Firebase プロジェクト ID（`sumifu`） |
-| `NEXT_PUBLIC_FIREBASE_APP_ID` | 環境変数（公開可） | Phase 1 | Firebase Web App ID |
+| `FIREBASE_API_KEY`（ローカル互換: `NEXT_PUBLIC_FIREBASE_API_KEY`） | **Secret Manager**（`realestate-firebase-api-key-prod`） | Phase 1 | Firebase Web SDK API キー（実行時注入） |
+| `FIREBASE_AUTH_DOMAIN`（`NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`） | 環境変数（Terraform `data.google_firebase_web_app_config` から自動注入） | Phase 1 | Firebase Auth ドメイン |
+| `FIREBASE_PROJECT_ID`（`NEXT_PUBLIC_FIREBASE_PROJECT_ID`） | 環境変数（`sumifu`） | Phase 1 | Firebase プロジェクト ID |
+| `FIREBASE_APP_ID`（`NEXT_PUBLIC_FIREBASE_APP_ID`） | 環境変数（Terraform `google_firebase_web_app` から自動注入） | Phase 1 | Firebase Web App ID |
 | `FIREBASE_SESSION_MAX_AGE_DAYS` | 環境変数（既定 `5`） | Phase 1 | Session Cookie 有効期限（日） |
 | `APP_ORIGIN` | 環境変数 | Phase 1 | CSRF 検証・OAuth コールバック用の正規オリジン URL |
 | `LINE_CHANNEL_ID` | 環境変数 | Phase 2 | LINE Login チャネル ID |

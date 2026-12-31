@@ -29,7 +29,6 @@ function formatJstTimestamp(iso: string | null | undefined): string {
 export default function AdminSettingsPage() {
   const {
     isOwner,
-    sessionToken,
     currentUser,
     apiMode,
     setApiMode,
@@ -369,8 +368,8 @@ export default function AdminSettingsPage() {
         </div>
       )}
 
-      {section === 'allowlist' && sessionToken && currentUser && (
-        <AllowlistAdminView sessionToken={sessionToken} currentUser={currentUser} />
+      {section === 'allowlist' && currentUser && (
+        <AllowlistAdminView currentUser={currentUser} />
       )}
 
       {section === 'integration' && (

@@ -16,9 +16,15 @@ variable "environment" {
   default     = "prod"
 }
 
+variable "iap_enabled" {
+  type        = bool
+  description = "Infrastructure-level Cloud Run Native IAP gate (true = closed beta, false = public web)"
+  default     = true
+}
+
 variable "allowed_google_emails" {
   type        = list(string)
-  description = "Google account emails allowed via Cloud Run Native IAP"
+  description = "Google account emails allowed via Cloud Run Native IAP while iap_enabled=true"
   default     = []
 }
 
@@ -32,6 +38,37 @@ variable "iap_oauth_client_id" {
 variable "iap_oauth_client_secret" {
   type        = string
   description = "Custom OAuth 2.0 client secret for Cloud Run Native IAP"
+  default     = ""
+  sensitive   = true
+}
+
+variable "app_origin" {
+  type        = string
+  description = "Canonical public origin URL of EstateScope Viewer (used for CSRF Origin validation)"
+  default     = "https://realestate-web-prod-62ys4zbasq-an.a.run.app"
+}
+
+variable "firebase_authorized_domains" {
+  type        = list(string)
+  description = "Authorized domains allowed to initiate Firebase Authentication sign-in flows"
+  default = [
+    "sumifu.firebaseapp.com",
+    "sumifu.web.app",
+    "realestate-web-prod-62ys4zbasq-an.a.run.app",
+    "localhost",
+  ]
+}
+
+variable "firebase_google_oauth_client_id" {
+  type        = string
+  description = "Optional Google OAuth 2.0 Web Client ID for Firebase Auth google.com provider"
+  default     = ""
+  sensitive   = true
+}
+
+variable "firebase_google_oauth_client_secret" {
+  type        = string
+  description = "Optional Google OAuth 2.0 Web Client Secret for Firebase Auth google.com provider"
   default     = ""
   sensitive   = true
 }
