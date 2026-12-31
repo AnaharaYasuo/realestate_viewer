@@ -111,6 +111,7 @@ jobs:
       TF_VAR_iap_oauth_client_secret: ${{ secrets.TF_VAR_IAP_OAUTH_CLIENT_SECRET || '' }}
       TF_VAR_firebase_google_oauth_client_id: ${{ secrets.TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_ID || '' }}
       TF_VAR_firebase_google_oauth_client_secret: ${{ secrets.TF_VAR_FIREBASE_GOOGLE_OAUTH_CLIENT_SECRET || '' }}
+      TF_VAR_line_channel_id: ${{ secrets.TF_VAR_LINE_CHANNEL_ID || '' }}
     steps:
       - name: Notice when GCP secrets are not configured
         if: env.GCP_WIF == '' || env.GCP_SA == ''

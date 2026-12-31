@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { LogIn, ShieldCheck, X } from 'lucide-react';
+import { LogIn, MessageCircle, ShieldCheck, X } from 'lucide-react';
 import type { UserSession } from '@/types/realestate';
 import type { PublicAuthConfig } from '@/lib/auth-session';
 import { loginWithGoogleAndCreateSession } from '@/lib/firebase-client';
@@ -18,10 +18,12 @@ interface AuthModalProps {
 
 function ModalSignInAction({
   configured,
+  lineEnabled,
   submitting,
   onLogin,
 }: Readonly<{
   configured: boolean;
+  lineEnabled: boolean;
   submitting: boolean;
   onLogin: () => void;
 }>) {
@@ -33,15 +35,27 @@ function ModalSignInAction({
     );
   }
   return (
-    <button
-      type="button"
-      disabled={submitting}
-      onClick={onLogin}
-      className="w-full min-h-[48px] px-4 rounded-lg bg-[#00428c] hover:bg-[#00316a] active:bg-[#00234b] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
-    >
-      <LogIn className="w-5 h-5 shrink-0" />
-      <span>{submitting ? '認証中...' : 'Google アカウントでログイン'}</span>
-    </button>
+    <div className="space-y-2.5">
+      <button
+        type="button"
+        disabled={submitting}
+        onClick={onLogin}
+        className="w-full min-h-[48px] px-4 rounded-lg bg-[#00428c] hover:bg-[#00316a] active:bg-[#00234b] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+      >
+        <LogIn className="w-5 h-5 shrink-0" />
+        <span>{submitting ? '認証中...' : 'Google アカウントでログイン'}</span>
+      </button>
+
+      {lineEnabled && (
+        <a
+          href="/api/auth/line/start?mode=login&returnTo=/triage"
+          className="w-full min-h-[48px] px-4 rounded-lg bg-[#06C755] hover:bg-[#05b34c] active:bg-[#049c42] text-[#111111] border border-[#047a34] text-[15px] font-bold inline-flex items-center justify-center gap-2.5 transition-colors"
+        >
+          <MessageCircle className="w-5 h-5 shrink-0" />
+          <span>LINE アカウントでログイン</span>
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -52,7 +66,7 @@ export default function AuthModal({
   initialConfig,
   onClose,
   onAuthenticated,
-}: AuthModalProps) {
+}: Readonly<AuthModalProps>) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +119,7 @@ export default function AuthModal({
         <div className="space-y-3 pt-2 border-t border-[#949494]">
           <ModalSignInAction
             configured={initialConfig.firebaseConfigured}
+            lineEnabled={initialConfig.providers.line}
             submitting={submitting}
             onLogin={() => void handleGoogleLogin()}
           />
@@ -112,7 +127,7 @@ export default function AuthModal({
           <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494] text-[12px] text-[#4d4d4d] flex items-start gap-2 leading-relaxed">
             <ShieldCheck className="w-4 h-4 text-[#00428c] mt-0.5 shrink-0" />
             <span>
-              パスワードは一切保存せず、Firebase Authentication の HttpOnly セッション Cookie により安全に認証を維持します（LINE ログインは Phase 2 で追加予定）。
+              パスワードは一切保存せず、Google / LINE の外部アカウントと Firebase Authentication の HttpOnly セッション Cookie により安全に認証を維持します。
             </span>
           </div>
 

@@ -80,7 +80,25 @@ class TestTerraformIapConfig(unittest.TestCase):
         self.assertIn('variable "iap_enabled"', vars_text)
         self.assertIn('variable "firebase_google_oauth_client_id"', vars_text)
         self.assertIn('variable "firebase_google_oauth_client_secret"', vars_text)
+        self.assertIn('variable "line_channel_id"', vars_text)
         self.assertGreaterEqual(vars_text.count("sensitive   = true"), 4)
+
+        self.assertIn('resource "google_secret_manager_secret" "line_channel_secret"', fb_tf)
+        self.assertIn('secret_id = "realestate-line-channel-secret-${var.environment}"', fb_tf)
+        self.assertIn('name = "LINE_CHANNEL_SECRET"', cloud_run_tf)
+        self.assertIn('name  = "LINE_CHANNEL_ID"', cloud_run_tf)
+
+        for rel in (
+            ".github/workflows/terraform-plan.yml",
+            ".github/workflows/deploy-production.yml",
+        ):
+            data = yaml.safe_load((REPO_ROOT / rel).read_text(encoding="utf-8"))
+            jobs = data["jobs"]
+            target_job = jobs["terraform-plan"] if "terraform-plan" in jobs else jobs["terraform-apply"]
+            self.assertEqual(
+                target_job["env"].get("TF_VAR_line_channel_id"),
+                "${{ secrets.TF_VAR_LINE_CHANNEL_ID || '' }}",
+            )
 
 
 if __name__ == "__main__":
