@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Link2, MessageCircle, Unlink } from 'lucide-react';
+import { Link2, LogOut, MessageCircle, Unlink } from 'lucide-react';
 import { useInvestorApp } from '@/components/investor/InvestorProvider';
 
 interface LinkedIdentity {
@@ -148,8 +148,43 @@ function AccountLinkingBanners({
   );
 }
 
+function SessionLogoutSection({
+  accountLabel,
+  onLogout,
+}: Readonly<{
+  accountLabel: string;
+  onLogout: (allDevices: boolean) => void;
+}>) {
+  return (
+    <div className="pt-4 border-t border-[#d8d8d8] space-y-2.5">
+      <div className="text-[12px] text-[#4d4d4d]">
+        <span>現在のログインアカウント: </span>
+        <span className="font-mono font-bold text-[#1a1a1a] break-all">{accountLabel}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onLogout(false)}
+          className="min-h-[44px] px-4 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[13px] font-bold text-[#1a1a1a] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>ログアウト</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onLogout(true)}
+          className="min-h-[44px] px-4 rounded-lg border border-[#ce0000] bg-white hover:bg-[#fdeeee] text-[13px] font-bold text-[#a90000] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>全端末からログアウト</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function AccountLinkingCard() {
-  const { isGuest, initialAuthConfig } = useInvestorApp();
+  const { isGuest, currentUser, initialAuthConfig, handleLogout } = useInvestorApp();
   const [profile, setProfile] = useState<ViewerMeResponse | null>(null);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -173,6 +208,8 @@ export default function AccountLinkingCard() {
   const identities = profile?.identities || [];
   const hasLine = identities.some((item) => item.provider === 'line');
   const showLineLinkButton = initialAuthConfig.providers.line && !hasLine;
+  const accountLabel =
+    currentUser?.email || currentUser?.name || profile?.email || currentUser?.uid || 'ログイン中';
 
   const handleUnlink = async (provider: string) => {
     setBusyProvider(provider);
@@ -222,6 +259,11 @@ export default function AccountLinkingCard() {
           </a>
         </div>
       )}
+
+      <SessionLogoutSection
+        accountLabel={accountLabel}
+        onLogout={(allDevices) => void handleLogout({ allDevices })}
+      />
     </section>
   );
 }
