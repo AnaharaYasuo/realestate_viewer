@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SAMPLE_PROPERTIES } from '@/data/sampleProperties';
-import { requireAuthorizedSession } from '@/lib/auth-server';
+import { verifyRequestSession } from '@/lib/auth-session';
 import { fetchPropertiesFromUpstream } from '@/lib/upstream-api';
 import type { PropertiesApiResponse } from '@/types/realestate';
 
 export async function GET(req: NextRequest) {
-  const session = await requireAuthorizedSession(req);
+  const session = await verifyRequestSession(req);
   if (!session) {
     return NextResponse.json(
-      { error: '認証が必要です。許可された Google アカウントでログインしてください。' },
+      { error: '認証が必要です。ログインしてください。' },
       { status: 401 }
     );
   }

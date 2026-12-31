@@ -1,4 +1,4 @@
-# Cloud Run v2 + Native IAP for EstateScope Viewer (Option 2: independent Terraform state)
+# Cloud Run v2 + Native IAP (infrastructure gate) + Firebase Authentication for EstateScope Viewer
 # Shared backend resources from realestate_crawler are referenced read-only via data sources.
 
 data "google_project" "current" {
@@ -42,11 +42,13 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
   name        = "realestate-web-${var.environment}"
   location    = var.region
   ingress     = "INGRESS_TRAFFIC_ALL"
-  iap_enabled = true
+  iap_enabled = var.iap_enabled
 
   depends_on = [
     google_project_service.iap_api,
     google_secret_manager_secret_iam_member.viewer_invoker_estimation_api_key,
+    google_secret_manager_secret_iam_member.viewer_invoker_firebase_api_key,
+    google_project_iam_member.viewer_invoker_firebase_auth_editor,
   ]
 
   lifecycle {
@@ -94,18 +96,38 @@ resource "google_cloud_run_v2_service" "viewer_web_service" {
       }
 
       env {
-        name  = "IAP_ENABLED"
-        value = "true"
+        name = "FIREBASE_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.firebase_api_key.secret_id
+            version = "latest"
+          }
+        }
       }
 
       env {
-        name  = "IAP_AUDIENCE"
-        value = "/projects/${data.google_project.current.number}/locations/${var.region}/services/realestate-web-${var.environment}"
+        name  = "FIREBASE_AUTH_DOMAIN"
+        value = data.google_firebase_web_app_config.estatescope_web.auth_domain
       }
 
       env {
-        name  = "ALLOWED_GOOGLE_EMAILS"
-        value = join(",", var.allowed_google_emails)
+        name  = "FIREBASE_PROJECT_ID"
+        value = var.project_id
+      }
+
+      env {
+        name  = "FIREBASE_APP_ID"
+        value = google_firebase_web_app.estatescope_web.app_id
+      }
+
+      env {
+        name  = "FIREBASE_SESSION_MAX_AGE_DAYS"
+        value = "5"
+      }
+
+      env {
+        name  = "APP_ORIGIN"
+        value = var.app_origin
       }
     }
   }

@@ -131,10 +131,12 @@ export interface PropertyRecord {
 }
 
 export interface UserSession {
+  uid: string;
   email: string;
   name: string;
   role: 'admin' | 'viewer';
-  authMode: 'iap' | 'google_id_token' | 'preview_verified';
+  authMode: 'firebase_session';
+  provider?: 'google' | 'line' | 'apple' | 'unknown';
   authenticatedAt: string;
 }
 

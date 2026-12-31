@@ -9,11 +9,14 @@
     "build": "next build",
     "clean": "rm -rf .next dist",
     "lint": "tsc --noEmit",
+    "test": "node --test tests/auth/*.test.mjs tests/unit/*.test.mjs",
     "figma:sync": "node scripts/figma-sync.mjs"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "dotenv": "^18.0.10",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "google-auth-library": "^11.4.1",
     "lucide-react": "^1.97.0",
     "next": "^16.5.3",

@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { UserSession } from '@/types/realestate';
-import type { AuthConfig } from '@/components/AuthGate';
+import type { PublicAuthConfig } from '@/lib/auth-session';
 import type {
   AiInvestmentBrief,
   EstateScopeRole,
@@ -37,6 +37,8 @@ import {
   saveLocalProfiles,
   type ApiMode,
 } from '@/lib/api/client';
+import { createSessionFetcher } from '@/lib/api/sessionFetch';
+import { refreshFirebaseIdToken, signOutFirebaseClient } from '@/lib/firebase-client';
 import { DEFAULT_SEARCH_PROFILES, MOCK_TAX_PROFILE_SCHEMA } from '@/lib/api/mockData';
 import { beginBlockingLoad, withBlockingLoad } from '@/lib/api/loadingTracker';
 import { evaluateProfileQualification } from '@/lib/domain/financeCalc';
@@ -53,8 +55,7 @@ export type ActiveChannelSelection =
   | { type: 'preset'; id: string };
 
 interface InvestorContextValue {
-  initialAuthConfig: AuthConfig;
-  sessionToken: string | null;
+  initialAuthConfig: PublicAuthConfig;
   currentUser: UserSession | null;
   role: EstateScopeRole;
   isGuest: boolean;
@@ -66,8 +67,8 @@ interface InvestorContextValue {
   authModalReason: string | null;
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
-  handleAuthenticated: (token: string, user: UserSession) => void;
-  handleLogout: () => Promise<void>;
+  handleAuthenticated: (user: UserSession) => void;
+  handleLogout: (options?: { allDevices?: boolean }) => Promise<void>;
 
   apiMode: ApiMode;
   setApiMode: (mode: ApiMode) => void;
@@ -136,13 +137,12 @@ export function InvestorProvider({
   initialAuthConfig,
   children,
 }: {
-  initialAuthConfig: AuthConfig;
+  initialAuthConfig: PublicAuthConfig;
   children: ReactNode;
 }) {
-  // Security rule: keep session token strictly in React memory (never localStorage)
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  // Session is kept strictly in HttpOnly Cookie verified by Firebase Admin SDK
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
-  const [checkingSession, setCheckingSession] = useState(initialAuthConfig.iapEnabled);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [iapError, setIapError] = useState<string | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -174,11 +174,11 @@ export function InvestorProvider({
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Derive v2 3-tier role strictly from verified session
+  // Derive v2 3-tier role strictly from verified Firebase session cookie
   const role: EstateScopeRole = useMemo(() => {
-    if (!currentUser || !sessionToken) return 'guest';
+    if (!currentUser) return 'guest';
     return currentUser.role === 'admin' ? 'owner' : 'member';
-  }, [currentUser, sessionToken]);
+  }, [currentUser]);
 
   const isGuest = role === 'guest';
   const isMember = role === 'member';
@@ -196,31 +196,59 @@ export function InvestorProvider({
     setBriefsMap(loadLocalBriefsMap());
   }, []);
 
-  // Auto-authenticate behind Google Cloud Run IAP when enabled
-  useEffect(() => {
-    if (!initialAuthConfig.iapEnabled) {
-      setCheckingSession(false);
-      return;
+  const refreshCookieFromSdk = useCallback(async (): Promise<boolean> => {
+    const idToken = await refreshFirebaseIdToken(initialAuthConfig.firebase);
+    if (!idToken) return false;
+    try {
+      const res = await fetch('/api/auth/session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+          'X-Requested-With': 'estatescope-web',
+        },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { authenticated?: boolean; user?: UserSession };
+      if (data.authenticated && data.user) {
+        setCurrentUser(data.user);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
     }
+  }, [initialAuthConfig.firebase]);
+
+  // Verify existing HttpOnly Firebase Session Cookie on mount (and silently refresh from SDK if available)
+  useEffect(() => {
     let active = true;
     const endBlockingLoad = beginBlockingLoad('認証状態を確認しています...');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
-    fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
+    fetch('/api/auth/session', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        const data = await res.json();
+        const data = (await res.json().catch(() => ({}))) as {
+          authenticated?: boolean;
+          user?: UserSession | null;
+        };
         if (!active) return;
-        if (res.ok && data.authenticated && data.token && data.user) {
-          setSessionToken(data.token);
+        if (res.ok && data.authenticated && data.user) {
           setCurrentUser(data.user);
-        } else if (data.iapEnabled && data.error) {
-          setIapError(data.error);
+          return;
         }
+        // If session cookie expired while Firebase SDK refresh token is still valid, renew silently
+        await refreshCookieFromSdk();
       })
       .catch(() => {
-        if (active) {
-          setIapError('認証状態の確認がタイムアウトしました。ページを再読み込みしてください。');
-        }
+        // Stay guest when session check fails
       })
       .finally(() => {
         clearTimeout(timer);
@@ -233,16 +261,34 @@ export function InvestorProvider({
       controller.abort();
       endBlockingLoad();
     };
-  }, [initialAuthConfig.iapEnabled]);
+  }, [refreshCookieFromSdk]);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? DEFAULT_SEARCH_PROFILES[0],
     [profiles, activeProfileId]
   );
 
+  const handleSessionExpired = useCallback(() => {
+    setCurrentUser(null);
+    setOwnerInboxBox(null);
+    setTaxSchemaLive(false);
+    setTaxSchema(MOCK_TAX_PROFILE_SCHEMA);
+    setAuthModalReason('セッションの有効期限が切れました。再度ログインしてください。');
+    setAuthModalOpen(true);
+  }, []);
+
+  const sessionFetcher = useMemo(
+    () =>
+      createSessionFetcher({
+        refreshSession: refreshCookieFromSdk,
+        onSessionExpired: handleSessionExpired,
+      }),
+    [refreshCookieFromSdk, handleSessionExpired]
+  );
+
   const apiClient = useMemo(
-    () => new EstateScopeApiClient(apiMode, sessionToken),
-    [apiMode, sessionToken]
+    () => new EstateScopeApiClient(apiMode, sessionFetcher),
+    [apiMode, sessionFetcher]
   );
 
   const setActiveChannel = useCallback((ch: ActiveChannelSelection) => {
@@ -267,29 +313,31 @@ export function InvestorProvider({
     setAuthModalReason(null);
   }, []);
 
-  const handleAuthenticated = useCallback((token: string, user: UserSession) => {
+  const handleAuthenticated = useCallback((user: UserSession) => {
     setIapError(null);
-    setSessionToken(token);
     setCurrentUser(user);
     setAuthModalOpen(false);
     setAuthModalReason(null);
   }, []);
 
-  const handleLogout = useCallback(async () => {
-    if (sessionToken) {
+  const handleLogout = useCallback(
+    async (options?: { allDevices?: boolean }) => {
+      const qs = options?.allDevices ? '?all=true' : '';
       await withBlockingLoad('ログアウト処理中...', async () => {
-        await fetch('/api/auth/logout', {
+        await fetch(`/api/auth/logout${qs}`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${sessionToken}` },
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'estatescope-web' },
         }).catch(() => {});
+        await signOutFirebaseClient(initialAuthConfig.firebase);
       });
-    }
-    setSessionToken(null);
-    setCurrentUser(null);
-    setOwnerInboxBox(null);
-    setTaxSchemaLive(false);
-    setTaxSchema(MOCK_TAX_PROFILE_SCHEMA);
-  }, [sessionToken]);
+      setCurrentUser(null);
+      setOwnerInboxBox(null);
+      setTaxSchemaLive(false);
+      setTaxSchema(MOCK_TAX_PROFILE_SCHEMA);
+    },
+    [initialAuthConfig.firebase]
+  );
 
   const refreshFeed = useCallback(async () => {
     setLoadingFeed(true);
@@ -554,7 +602,6 @@ export function InvestorProvider({
 
   const value: InvestorContextValue = {
     initialAuthConfig,
-    sessionToken,
     currentUser,
     role,
     isGuest,

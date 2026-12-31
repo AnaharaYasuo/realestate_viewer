@@ -70,10 +70,8 @@ interface EstateWorkspaceProps {
 }
 
 export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspaceProps) {
-  // Security rule: keep session token strictly in JS/React memory (never localStorage)
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
-  const [checkingSession, setCheckingSession] = useState(initialAuthConfig.iapEnabled);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [iapError, setIapError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('properties');
@@ -93,22 +91,15 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
 
   // Auto-authenticate when running behind Google Cloud Run IAP (zero login clicks)
   useEffect(() => {
-    if (!initialAuthConfig.iapEnabled) {
-      setCheckingSession(false);
-      return;
-    }
     let active = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
-    fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
+    fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async (res) => {
         const data = await res.json();
         if (!active) return;
-        if (res.ok && data.authenticated && data.token && data.user) {
-          setSessionToken(data.token);
+        if (res.ok && data.authenticated && data.user) {
           setCurrentUser(data.user);
-        } else if (data.iapEnabled && data.error) {
-          setIapError(data.error);
         }
       })
       .catch(() => {
@@ -125,7 +116,7 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
       clearTimeout(timer);
       controller.abort();
     };
-  }, [initialAuthConfig.iapEnabled]);
+  }, []);
 
   // Restore non-sensitive UI preferences (favorites & private memos)
   useEffect(() => {
@@ -145,16 +136,16 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
     }
   }, []);
 
-  const fetchProperties = useCallback(async (token: string) => {
+  const fetchProperties = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/properties', {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'estatescope-web' },
         cache: 'no-store',
       });
       if (res.status === 401 || res.status === 403) {
-        setSessionToken(null);
         setCurrentUser(null);
         return;
       }
@@ -173,10 +164,10 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
   }, []);
 
   useEffect(() => {
-    if (sessionToken) {
-      fetchProperties(sessionToken);
+    if (currentUser) {
+      void fetchProperties();
     }
-  }, [sessionToken, fetchProperties]);
+  }, [currentUser, fetchProperties]);
 
   const activeProperties = [...evaluatedAdditions, ...(importedProperties ?? serverProperties)];
 
@@ -267,13 +258,11 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
   }, [activeProperties, activeTab]);
 
   async function handleLogout() {
-    if (sessionToken) {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sessionToken}` },
-      }).catch(() => {});
-    }
-    setSessionToken(null);
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'estatescope-web' },
+    }).catch(() => {});
     setCurrentUser(null);
     setSelectedProperty(null);
   }
@@ -286,14 +275,13 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
     );
   }
 
-  if (!sessionToken || !currentUser) {
+  if (!currentUser) {
     return (
       <AuthGate
         initialConfig={initialAuthConfig}
         initialError={iapError}
-        onAuthenticated={(token, user) => {
+        onAuthenticated={(user) => {
           setIapError(null);
-          setSessionToken(token);
           setCurrentUser(user);
         }}
       />
@@ -445,7 +433,7 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => fetchProperties(sessionToken)}
+              onClick={() => void fetchProperties()}
               disabled={loading}
               className="h-9 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -480,7 +468,7 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
                 selectedId={selectedProperty?.id ?? null}
                 onSelect={setSelectedProperty}
                 onToggleFavorite={handleToggleFavorite}
-                onRetry={() => fetchProperties(sessionToken)}
+                onRetry={() => void fetchProperties()}
                 onFilteredChange={(list) => {
                   latestFilteredRef.current = list;
                 }}
@@ -490,7 +478,6 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
 
           {activeTab === 'valuation' && (
             <UrlValuationView
-              sessionToken={sessionToken}
               upstreamConfigured={Boolean(meta?.upstreamConfigured)}
               onAddToExplorer={(record) => {
                 setEvaluatedAdditions((prev) => [record, ...prev]);
@@ -506,7 +493,7 @@ export default function EstateWorkspace({ initialAuthConfig }: EstateWorkspacePr
           )}
 
           {activeTab === 'allowlist' && (
-            <AllowlistAdminView sessionToken={sessionToken} currentUser={currentUser} />
+            <AllowlistAdminView currentUser={currentUser} />
           )}
 
           {activeTab === 'integration' && (

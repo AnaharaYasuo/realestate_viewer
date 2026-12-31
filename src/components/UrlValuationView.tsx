@@ -21,7 +21,6 @@ import {
 } from '@/lib/formatters';
 
 interface UrlValuationViewProps {
-  sessionToken: string;
   upstreamConfigured: boolean;
   onAddToExplorer: (record: PropertyRecord) => void;
 }
@@ -262,7 +261,6 @@ function optNum(raw: string): number | undefined {
 }
 
 export default function UrlValuationView({
-  sessionToken,
   upstreamConfigured,
   onAddToExplorer,
 }: UrlValuationViewProps) {
@@ -306,9 +304,10 @@ export default function UrlValuationView({
     try {
       const res = await fetch('/api/evaluation/predict-by-url', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${sessionToken}`,
+          'X-Requested-With': 'estatescope-web',
         },
         body: JSON.stringify({
           url: urlInput.trim(),
@@ -486,9 +485,10 @@ export default function UrlValuationView({
     try {
       const res = await fetch('/api/evaluation/predict', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${sessionToken}`,
+          'X-Requested-With': 'estatescope-web',
         },
         body: JSON.stringify({
           property_type: conditionType,

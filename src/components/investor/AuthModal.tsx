@@ -1,18 +1,48 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { RefreshCw, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { LogIn, ShieldCheck, X } from 'lucide-react';
 import type { UserSession } from '@/types/realestate';
-import type { AuthConfig } from '@/components/AuthGate';
+import type { PublicAuthConfig } from '@/lib/auth-session';
+import { loginWithGoogleAndCreateSession } from '@/lib/firebase-client';
 import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
 interface AuthModalProps {
   open: boolean;
   reason: string | null;
   iapError?: string | null;
-  initialConfig: AuthConfig;
+  initialConfig: PublicAuthConfig;
   onClose: () => void;
-  onAuthenticated: (token: string, user: UserSession) => void;
+  onAuthenticated: (user: UserSession) => void;
+}
+
+function ModalSignInAction({
+  configured,
+  submitting,
+  onLogin,
+}: Readonly<{
+  configured: boolean;
+  submitting: boolean;
+  onLogin: () => void;
+}>) {
+  if (!configured) {
+    return (
+      <div className="p-3.5 rounded-lg bg-[#fdeeee] border border-[#ce0000] text-[13px] text-[#a90000] leading-relaxed">
+        ＊Firebase Authentication の公開設定（FIREBASE_API_KEY / FIREBASE_PROJECT_ID）が未設定です。管理者へ確認してください。
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={submitting}
+      onClick={onLogin}
+      className="w-full min-h-[48px] px-4 rounded-lg bg-[#00428c] hover:bg-[#00316a] active:bg-[#00234b] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+    >
+      <LogIn className="w-5 h-5 shrink-0" />
+      <span>{submitting ? '認証中...' : 'Google アカウントでログイン'}</span>
+    </button>
+  );
 }
 
 export default function AuthModal({
@@ -23,75 +53,28 @@ export default function AuthModal({
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
-  const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
 
   const displayError = error || (iapError ? `＊${iapError}` : null);
+  const subtitle =
+    reason ||
+    '外部アカウントでログインすると、マイ条件・お気に入りを端末間で同期できます。オーナー権限アカウントでは全実戦ツールが開放されます。';
 
-  const retryIapSession = async () => {
+  const handleGoogleLogin = async () => {
     setSubmitting(true);
     setError(null);
-    try {
-      await withBlockingLoad('Google Cloud IAP 認証を確認中...', async () => {
-        const res = await fetch('/api/auth/session', { cache: 'no-store' });
-        const data = (await res.json()) as {
-          authenticated?: boolean;
-          token?: string;
-          user?: UserSession;
-          error?: string;
-        };
-        if (res.ok && data.authenticated && data.token && data.user) {
-          onAuthenticated(data.token, data.user);
-          return;
-        }
-        setError(`＊${data.error || 'Google Cloud IAP 認証を確認できませんでした。ページを再読み込みしてください。'}`);
-      });
-    } catch {
-      setError('＊認証サーバーとの通信に失敗しました。');
-    } finally {
-      setSubmitting(false);
+    const result = await withBlockingLoad('Google アカウントで認証中...', () =>
+      loginWithGoogleAndCreateSession<UserSession>(initialConfig.firebase)
+    );
+    setSubmitting(false);
+    if (result.user) {
+      onAuthenticated(result.user);
+    } else if (result.error) {
+      setError(`＊${result.error}`);
     }
-  };
-
-  const submitPreviewLogin = async (payload: { email?: string; previewRole?: 'owner' | 'member' }) => {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await withBlockingLoad('ログイン認証を処理中...', async () => {
-        const res = await fetch('/api/auth/preview-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = (await res.json()) as {
-          token?: string;
-          user?: UserSession;
-          error?: string;
-        };
-        if (!res.ok || !data.token || !data.user) {
-          setError(`＊${data.error || '認証に失敗しました。'}`);
-          return;
-        }
-        onAuthenticated(data.token, data.user);
-      });
-    } catch {
-      setError('＊認証サーバーとの通信に失敗しました。');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes('@')) {
-      setError('＊有効なメールアドレスを入力してください。');
-      return;
-    }
-    void submitPreviewLogin({ email: trimmed });
   };
 
   return (
@@ -105,11 +88,9 @@ export default function AuthModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-modal-title" className="text-[20px] font-bold text-[#1a1a1a] leading-snug">
-              EstateScope ログイン / ロール切替
+              EstateScope ログイン
             </h2>
-            <p className="text-[14px] text-[#4d4d4d] mt-1 leading-relaxed">
-              {reason || '会員ログインでマイ条件・お気に入りを保存。オーナー権限で全実戦ツールを開放します。'}
-            </p>
+            <p className="text-[14px] text-[#4d4d4d] mt-1 leading-relaxed">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -121,123 +102,39 @@ export default function AuthModal({
           </button>
         </div>
 
-        {/* Role Quick-Switch Cards & Email Form in Preview Mode Only */}
-        {initialConfig.previewLoginEnabled ? (
-          <>
-            <div className="space-y-2.5">
-              <div className="text-[14px] font-bold text-[#1a1a1a]">
-                ロールを選んでログイン（プレビュー検証）
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void submitPreviewLogin({ previewRole: 'member' })}
-                  className="min-h-[64px] p-3 rounded-lg border-2 border-[#00428c] bg-[#f0f9ff] hover:bg-[#dcf0ff] text-left transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-1.5 text-[14px] font-bold text-[#00428c]">
-                    <UserCheck className="w-4 h-4 shrink-0" />
-                    <span>一般会員（Member）</span>
-                  </div>
-                  <p className="text-[12px] text-[#4d4d4d] mt-1 leading-snug">
-                    マイ条件保存・お気に入り同期のみ
-                  </p>
-                </button>
+        <div className="space-y-3 pt-2 border-t border-[#949494]">
+          <ModalSignInAction
+            configured={initialConfig.firebaseConfigured}
+            submitting={submitting}
+            onLogin={() => void handleGoogleLogin()}
+          />
 
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void submitPreviewLogin({ previewRole: 'owner' })}
-                  className="min-h-[64px] p-3 rounded-lg border-2 border-[#5109ad] bg-[#f1eafa] hover:bg-[#e5d8f7] text-left transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-1.5 text-[14px] font-bold text-[#5109ad]">
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>オーナー（Owner）</span>
-                  </div>
-                  <p className="text-[12px] text-[#4d4d4d] mt-1 leading-snug">
-                    3択仕分け・税務CF・比較決裁・管理
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-3 pt-2 border-t border-[#949494]">
-              <label className="block space-y-1.5">
-                <span className="text-[14px] font-bold text-[#1a1a1a] flex items-center gap-1.5">
-                  <span>Google アカウント（メールアドレス）</span>
-                  <span className="text-[12px] font-bold text-[#a90000]">※必須</span>
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-[#4d4d4d] bg-white text-[16px] text-[#1a1a1a]"
-                />
-              </label>
-
-              {displayError && (
-                <p role="alert" className="text-[14px] font-bold text-[#a90000] bg-[#fdeeee] border border-[#ce0000] rounded-lg px-3 py-2">
-                  {displayError}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="min-h-[44px] px-4 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[14px] font-bold text-[#1a1a1a] cursor-pointer"
-                >
-                  ゲストのまま閲覧
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="min-h-[44px] px-5 rounded-lg bg-[#00428c] hover:bg-[#00316a] active:bg-[#00234b] text-white text-[14px] font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {submitting ? '認証中...' : 'ログインする'}
-                </button>
-              </div>
-            </form>
-          </>
-        ) : (
-          <div className="space-y-4 pt-2 border-t border-[#949494]">
-            <div className="p-3.5 rounded-lg bg-[#f0f9ff] border border-[#00428c] text-[13px] text-[#1a1a1a] leading-relaxed space-y-1">
-              <p className="font-bold text-[#00428c]">
-                Google Cloud IAP（本番認証）で自動ログインします
-              </p>
-              <p className="text-[#4d4d4d]">
-                本番環境では簡易ログインは無効化されており、許可リスト（ALLOWED_GOOGLE_EMAILS）に登録された Google アカウントで IAP 経由アクセスすると自動的に権限が付与されます。
-              </p>
-            </div>
-
-            {displayError && (
-              <p role="alert" className="text-[14px] font-bold text-[#a90000] bg-[#fdeeee] border border-[#ce0000] rounded-lg px-3 py-2">
-                {displayError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-4 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[14px] font-bold text-[#1a1a1a] cursor-pointer"
-              >
-                ゲストのまま閲覧
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void retryIapSession()}
-                className="min-h-[44px] px-5 rounded-lg bg-[#00428c] hover:bg-[#00316a] active:bg-[#00234b] text-white text-[14px] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-4 h-4 ${submitting ? 'animate-spin' : ''}`} />
-                <span>{submitting ? '確認中...' : 'IAP 認証を再確認'}</span>
-              </button>
-            </div>
+          <div className="p-3 rounded-lg bg-[#f2f2f2] border border-[#949494] text-[12px] text-[#4d4d4d] flex items-start gap-2 leading-relaxed">
+            <ShieldCheck className="w-4 h-4 text-[#00428c] mt-0.5 shrink-0" />
+            <span>
+              パスワードは一切保存せず、Firebase Authentication の HttpOnly セッション Cookie により安全に認証を維持します（LINE ログインは Phase 2 で追加予定）。
+            </span>
           </div>
-        )}
+
+          {displayError && (
+            <p
+              role="alert"
+              className="text-[14px] font-bold text-[#a90000] bg-[#fdeeee] border border-[#ce0000] rounded-lg px-3 py-2"
+            >
+              {displayError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] px-4 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[14px] font-bold text-[#1a1a1a] cursor-pointer"
+            >
+              ゲストのまま閲覧
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
