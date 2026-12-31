@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { LogIn, MessageCircle, ShieldCheck, X } from 'lucide-react';
+import { LogIn, LogOut, MessageCircle, ShieldCheck, X } from 'lucide-react';
 import type { UserSession } from '@/types/realestate';
 import type { PublicAuthConfig } from '@/lib/auth-session';
+import { useInvestorApp } from '@/components/investor/InvestorProvider';
 import { loginWithGoogleAndCreateSession } from '@/lib/firebase-client';
 import { withBlockingLoad } from '@/lib/api/loadingTracker';
 
@@ -59,6 +60,46 @@ function ModalSignInAction({
   );
 }
 
+function ModalSignedInSection({
+  user,
+  disabled,
+  onLogout,
+}: Readonly<{
+  user: UserSession;
+  disabled: boolean;
+  onLogout: (allDevices: boolean) => void;
+}>) {
+  const accountLabel = user.email || user.name || user.uid;
+  return (
+    <div className="p-3.5 rounded-lg bg-[#f8f9fa] border border-[#949494] space-y-2.5">
+      <div className="text-[12px] text-[#4d4d4d]">
+        <span>現在のログインアカウント: </span>
+        <span className="font-mono font-bold text-[#1a1a1a] break-all">{accountLabel}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onLogout(false)}
+          className="flex-1 min-h-[44px] px-3.5 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[13px] font-bold text-[#1a1a1a] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>ログアウト</span>
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onLogout(true)}
+          className="flex-1 min-h-[44px] px-3.5 rounded-lg border border-[#ce0000] bg-white hover:bg-[#fdeeee] text-[13px] font-bold text-[#a90000] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>全端末からログアウト</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function AuthModal({
   open,
   reason,
@@ -67,6 +108,7 @@ export default function AuthModal({
   onClose,
   onAuthenticated,
 }: Readonly<AuthModalProps>) {
+  const { currentUser, handleLogout } = useInvestorApp();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +133,14 @@ export default function AuthModal({
     }
   };
 
+  const handleModalLogout = async (allDevices: boolean) => {
+    setSubmitting(true);
+    setError(null);
+    await handleLogout({ allDevices });
+    setSubmitting(false);
+    onClose();
+  };
+
   return (
     <div
       role="dialog"
@@ -102,7 +152,7 @@ export default function AuthModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-modal-title" className="text-[20px] font-bold text-[#1a1a1a] leading-snug">
-              EstateScope ログイン
+              {currentUser ? 'アカウント切替・ログアウト' : 'EstateScope ログイン'}
             </h2>
             <p className="text-[14px] text-[#4d4d4d] mt-1 leading-relaxed">{subtitle}</p>
           </div>
@@ -117,6 +167,14 @@ export default function AuthModal({
         </div>
 
         <div className="space-y-3 pt-2 border-t border-[#949494]">
+          {currentUser && (
+            <ModalSignedInSection
+              user={currentUser}
+              disabled={submitting}
+              onLogout={(allDevices) => void handleModalLogout(allDevices)}
+            />
+          )}
+
           <ModalSignInAction
             configured={initialConfig.firebaseConfigured}
             lineEnabled={initialConfig.providers.line}
@@ -146,7 +204,7 @@ export default function AuthModal({
               onClick={onClose}
               className="min-h-[44px] px-4 rounded-lg border border-[#4d4d4d] bg-white hover:bg-[#f2f2f2] text-[14px] font-bold text-[#1a1a1a] cursor-pointer"
             >
-              ゲストのまま閲覧
+              {currentUser ? '閉じる' : 'ゲストのまま閲覧'}
             </button>
           </div>
         </div>
