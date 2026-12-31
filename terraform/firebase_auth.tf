@@ -23,11 +23,6 @@ resource "google_project_service" "iamcredentials_api" {
   disable_on_destroy         = false
 }
 
-import {
-  to = google_firebase_project.default
-  id = "projects/sumifu"
-}
-
 resource "google_firebase_project" "default" {
   provider = google-beta
   project  = var.project_id
@@ -35,11 +30,6 @@ resource "google_firebase_project" "default" {
   depends_on = [
     google_project_service.firebase_api,
   ]
-}
-
-import {
-  to = google_firebase_web_app.estatescope_web
-  id = "projects/sumifu/webApps/1:634731722260:web:6bc4952a81a3fe563dd901"
 }
 
 resource "google_firebase_web_app" "estatescope_web" {
@@ -57,11 +47,6 @@ data "google_firebase_web_app_config" "estatescope_web" {
   provider   = google-beta
   project    = var.project_id
   web_app_id = google_firebase_web_app.estatescope_web.app_id
-}
-
-import {
-  to = google_identity_platform_config.default
-  id = "projects/sumifu/config"
 }
 
 resource "google_identity_platform_config" "default" {
@@ -92,6 +77,11 @@ resource "google_identity_platform_config" "default" {
   ]
 }
 
+import {
+  to = google_identity_platform_default_supported_idp_config.google[0]
+  id = "projects/sumifu/defaultSupportedIdpConfigs/google.com"
+}
+
 resource "google_identity_platform_default_supported_idp_config" "google" {
   count = var.firebase_google_oauth_client_id != "" && var.firebase_google_oauth_client_secret != "" ? 1 : 0
 
@@ -104,11 +94,6 @@ resource "google_identity_platform_default_supported_idp_config" "google" {
   depends_on = [
     google_identity_platform_config.default,
   ]
-}
-
-import {
-  to = google_secret_manager_secret.firebase_api_key
-  id = "projects/sumifu/secrets/realestate-firebase-api-key-prod"
 }
 
 resource "google_secret_manager_secret" "firebase_api_key" {
