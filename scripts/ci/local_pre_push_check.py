@@ -200,7 +200,8 @@ def _run_official_sonar_cli_secrets(repo_root: pathlib.Path, changed_files: list
 
 def _run_official_sonarjs_eslint(repo_root: pathlib.Path, target_files: list[str]) -> list[str] | None:
     """Run official SonarSource eslint-plugin-sonarjs via local eslint when available. Returns None if unavailable."""
-    eslint_bin = repo_root / "node_modules" / ".bin" / "eslint"
+    eslint_name = "eslint.cmd" if sys.platform == "win32" else "eslint"
+    eslint_bin = repo_root / "node_modules" / ".bin" / eslint_name
     eslint_cfg = repo_root / "eslint.config.mjs"
     if not eslint_bin.is_file() or not eslint_cfg.is_file():
         return None
