@@ -362,12 +362,18 @@ export function InvestorProvider({
     }
   }, [apiClient, activeProfile, role]);
 
-  // Load Public feed immediately on mount (even as Guest!) and re-fetch on role/apiMode change
+  // Load feed on mount (skipped for non-owners when ACCESS_CONTROL_MODE=owner_only) and re-fetch on role/apiMode change
   useEffect(() => {
-    if (!checkingSession) {
-      void refreshFeed();
+    if (checkingSession) return;
+    if (initialAuthConfig.accessMode === 'owner_only' && role !== 'owner') {
+      setItems([]);
+      setSyncedAt('');
+      setFeedNotice(null);
+      setUsedFallbackMock(false);
+      return;
     }
-  }, [checkingSession, role, apiMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    void refreshFeed();
+  }, [checkingSession, role, apiMode, initialAuthConfig.accessMode]);
 
   // Re-evaluate qualification tiers immediately when activeProfile changes
   useEffect(() => {

@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2026-12-31T04:15:00Z",
-  "last_change_summary": "Issue #118 (extends Issue #112, Issue #101, Issue #94, Issue #85 & Issue #76): Added Phase 3 AccountDeletionCard with native <dialog> confirmation and re-authentication guidance on /settings, plus public endpoint short-TTL cache & rate limiting.",
+  "last_synced_at": "2026-12-31T11:35:00Z",
+  "last_change_summary": "Issue #121 (extends Issue #118, Issue #112, Issue #101, Issue #94, Issue #85 & Issue #76): Added app-level owner-only access control mode (ACCESS_CONTROL_MODE=owner_only) with OwnerAccessGuard, AuthGate localized owner-only guidance, and strict API/session/LINE owner gating prior to disabling Cloud Run IAP.",
   "screens": [
     {
       "id": "node_5964822641581719026",

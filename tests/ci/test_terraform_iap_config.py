@@ -87,6 +87,9 @@ class TestTerraformIapConfig(unittest.TestCase):
         self.assertIn('secret_id = "realestate-line-channel-secret-${var.environment}"', fb_tf)
         self.assertIn('name = "LINE_CHANNEL_SECRET"', cloud_run_tf)
         self.assertIn('name  = "LINE_CHANNEL_ID"', cloud_run_tf)
+        self.assertIn('variable "access_control_mode"', vars_text)
+        self.assertIn('name  = "ACCESS_CONTROL_MODE"', cloud_run_tf)
+        self.assertIn("value = var.access_control_mode", cloud_run_tf)
 
         for rel in (
             ".github/workflows/terraform-plan.yml",

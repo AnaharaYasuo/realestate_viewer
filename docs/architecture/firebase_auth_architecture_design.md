@@ -333,6 +333,7 @@ erDiagram
 | `APP_ORIGIN` | 環境変数 | Phase 1 | CSRF 検証・OAuth コールバック用の正規オリジン URL |
 | `LINE_CHANNEL_ID` | 環境変数 | Phase 2 | LINE Login チャネル ID |
 | `LINE_CHANNEL_SECRET` | **Secret Manager** | Phase 2 | LINE Login チャネルシークレット |
+| `ACCESS_CONTROL_MODE` | 環境変数（`owner_only` \| `public`、本番既定 `owner_only`） | Phase 3 | アプリ側限定アクセスモード制御（`owner_only` で全 API/UI をオーナー専用化し IAP なしでのクローズド運用を実現） |
 
 ---
 
@@ -354,6 +355,7 @@ erDiagram
 | **LINE OAuth（Phase 2）** | `state` / `nonce` / PKCE 不一致で必ず拒否されること。メール未提供の LINE ユーザーでも正常ログイン・プロファイル保存できること |
 | **公開キャッシュ・レート制限（Phase 3）** | `guest` の `viewer/properties`・`viewer/market-stats` が短時間キャッシュ HIT すること、`member`/`owner` はバイパスされること、エラー応答がキャッシュされないこと、上限超過時に `429` と `Retry-After` が返ること |
 | **退会（Phase 3）** | CSRF/未認証/確認フレーズ不一致/再認証期限切れ（`REAUTH_REQUIRED`）が拒否され、バックエンド失敗時に Firebase ユーザー削除が中断され、正常時は Cloud SQL → Firebase 失効＆削除 → Cookie 破棄の順で完了すること |
+| **オーナー限定モード（#121）** | `ACCESS_CONTROL_MODE=owner_only` のとき全バックエンドプロキシ・`/api/properties`・`POST /api/auth/session`・LINE コールバックで非オーナーが 401/403 または `owner_only_restricted` として遮断され、UI に `AuthGate` が表示されること |
 
 ---
 
@@ -378,8 +380,8 @@ erDiagram
 3. **Next.js BFF / UI（`#112`）**: `src/lib/line-auth.ts`・`/api/auth/line/start`・`/api/auth/line/callback`・`/api/auth/line/exchange`（PKCE `S256` + 署名付き短命 `HttpOnly` Cookie + `nonce` 検証 + `createCustomToken` + URL クエリ非経由のワンタイム交換）・`/auth/line-complete`・`AuthModal`/`AuthGate` の LINE ログインボタン・`/settings` の `AccountLinkingCard`（Google ⇄ LINE 明示連携＆安全解除）を実装。
 4. **有効化手順**: LINE Developers コンソールで LINE Login チャネルを作成し、コールバック URL `https://realestate-web-prod-62ys4zbasq-an.a.run.app/api/auth/line/callback` を登録後、`LINE_CHANNEL_SECRET` を Secret Manager へ登録・`TF_VAR_LINE_CHANNEL_ID` を GitHub Secrets へ設定して反映。
 
-### Phase 3: 一般公開準備（`realestate_viewer#118`）＆ 将来一般公開・モバイル対応
+### Phase 3: 一般公開準備（`realestate_viewer#118`）＆ アプリ側オーナー限定モード（`#121`）・IAP 廃止
 1. **公開ゲスト向けエンドポイントの短時間キャッシュ＆レート制限（完了・`#118`）**: `src/lib/public-endpoint-guard.ts` および `src/app/api/backend/[...path]/route.ts` にて `viewer/properties`（30秒）・`viewer/market-stats`（60秒）の `guest` 限定短時間キャッシュおよび IP ベース固定ウィンドウレート制限（`429` + `Retry-After` + `X-RateLimit-*`）を実装。
 2. **退会 UI・API（完了・`#118`）**: `src/lib/account-deletion.ts`・`DELETE /api/auth/account`（CSRF・確認語・直近5分再認証チェック・Cloud SQL 削除 → Firebase 失効＆削除 → Cookie 破棄）および `/settings` の `AccountDeletionCard`（ネイティブ `<dialog>` 確認モーダル・再認証導線）を実装。
-3. **一般公開切替（保留・IAP クローズド維持中）**: 本番検証完了後、Terraform で `iap_enabled = false` へ切替えて一般公開開始。
-4. **将来モバイル対応**: React Native アプリ着手時に Sign in with Apple プロバイダを有効化。
+3. **アプリ側オーナー限定アクセスモード（`#121`）**: `ACCESS_CONTROL_MODE=owner_only` を導入し、IAP の固定英語エラー（Error code 11 等）と二重ログインを排除しつつ、アプリ層（Firebase Auth + `OwnerAccessGuard` + 全 API オーナー検証）でクローズド保護を維持。ゼロ露出のため Step 1 で本モードを先行本番デプロイし、Step 2 の後続 PR で Terraform `iap_enabled = false` へ切り替える。
+4. **将来一般公開・モバイル対応**: 一般公開時は `access_control_mode = "public"` へ変更するだけで切替可能。React Native アプリ着手時に Sign in with Apple プロバイダを有効化。

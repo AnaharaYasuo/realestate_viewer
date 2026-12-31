@@ -1,9 +1,23 @@
 import type { NextRequest } from 'next/server';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import {
+  getAccessControlMode,
+  isOwnerClaimRole,
+  type AccessControlMode,
+} from '@/lib/access-control';
 import { getFirebaseAdminAuth, getFirebaseProjectId } from '@/lib/firebase-admin';
 import type { FirebasePublicConfig } from '@/lib/firebase-client';
 import type { UserSession } from '@/types/realestate';
 export { isSameOriginRequest } from './csrf';
+export {
+  OWNER_ONLY_ACCESS_ERROR_MESSAGE,
+  getAccessControlMode,
+  isOwnerClaimRole,
+  isOwnerOnlyAccessMode,
+  isRoleAllowedInAccessMode,
+  resolveEffectiveMinRole,
+  type AccessControlMode,
+} from './access-control';
 
 export const SESSION_COOKIE_NAME = 'es_session';
 const DEFAULT_SESSION_MAX_AGE_DAYS = 5;
@@ -19,6 +33,7 @@ export interface PublicAuthConfig {
     apple: boolean;
   };
   upstreamApiConfigured: boolean;
+  accessMode: AccessControlMode;
 }
 
 export function getSessionMaxAgeMs(): number {
@@ -69,6 +84,7 @@ export function getPublicAuthConfig(): PublicAuthConfig {
       apple: false,
     },
     upstreamApiConfigured: Boolean(process.env.REALESTATE_API_BASE_URL?.trim()),
+    accessMode: getAccessControlMode(),
   };
 }
 
@@ -104,9 +120,7 @@ function resolveProvider(decoded: DecodedIdToken): UserSession['provider'] {
 }
 
 export function mapDecodedTokenToUserSession(decoded: DecodedIdToken): UserSession {
-  const rawRole = (decoded as Record<string, unknown>).role;
-  const roleClaim = typeof rawRole === 'string' ? rawRole.toLowerCase() : '';
-  const isOwner = roleClaim === 'owner' || roleClaim === 'admin';
+  const isOwner = isOwnerClaimRole((decoded as Record<string, unknown>).role);
   const email = typeof decoded.email === 'string' ? decoded.email.toLowerCase() : '';
   const name =
     (typeof decoded.name === 'string' && decoded.name.trim()) ||
