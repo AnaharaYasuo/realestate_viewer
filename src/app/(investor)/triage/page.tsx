@@ -304,7 +304,7 @@ function filterByParentTab(
 ): ViewerPropertyItem[] {
   if (isOwner) {
     const ownerPreds: Record<OwnerFeedTab, (i: ViewerPropertyItem) => boolean> = {
-      daily_picks: (i) => i.isDailyPick,
+      daily_picks: (i) => Boolean(i.isDailyPick),
       unreviewed: (i) => i.triage.status === 'unreviewed',
       price_drops: (i) => i.priceDropCount > 0,
       near_pass: (i) => i.qualificationTier === 'near_pass',
@@ -313,7 +313,7 @@ function filterByParentTab(
   }
   if (publicTab === 'all') return list;
   const publicPreds: Record<Exclude<PublicFeedTab, 'all'>, (i: ViewerPropertyItem) => boolean> = {
-    daily_picks: (i) => i.isDailyPick,
+    daily_picks: (i) => Boolean(i.isDailyPick),
     new: (i) => (i.daysOnMarket ?? 99) <= 7,
     price_drops: (i) => i.priceDropCount > 0,
     favorites: (i) => favorites.includes(i.id),
