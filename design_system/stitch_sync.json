@@ -1,8 +1,8 @@
 {
   "project_id": "16852926640442223814",
   "project_url": "https://stitch.google.com/projects/16852926640442223814",
-  "last_synced_at": "2027-01-01T08:50:00Z",
-  "last_change_summary": "Issue #130 (extends Issue #127, Issue #121, Issue #118, Issue #112, Issue #101, Issue #94, Issue #85, Issue #76 & Issue #73): Adopted icon-only mobile hamburger menu drawer, slimmed mobile top bar, deduplicated role-based bottom navigation, added /settings sub-navigation hub, and added featured picks carousel & filter bottom sheet on /triage.",
+  "last_synced_at": "2027-01-01T09:10:00Z",
+  "last_change_summary": "Issue #136 (extends Issue #130, Issue #127, Issue #121, Issue #118, Issue #112, Issue #101, Issue #94, Issue #85, Issue #76 & Issue #73): Added featured picks horizontal carousel and mobile filter bottom sheet on /triage, hid duplicate mobile favorites tab, and refactored all /triage functions to Sonar cognitive complexity <= 15.",
   "screens": [
     {
       "id": "node_5964822641581719026",
