@@ -90,4 +90,9 @@ UI・デザイン変更（`src/app/**`, `src/components/**`, `design_system/**`,
   3. **公式 SonarQube CLI (`sonar analyze secrets`)**: 認証済み環境（`SONARQUBE_CLI_TOKEN` / `SONAR_TOKEN` / `~/.config/sonar/token`）でシークレット混入を自動ブロック
   4. **VS Code SonarLint Connected Mode (`.vscode/settings.json`)**: `organization: anaharayasuo` / `projectKey: AnaharaYasuo_realestate_viewer` へ接続設定済み
 
+---
 
+## 8. 依存関係キャッシュ最適化 (Issue #139)
+
+- `.github/workflows/test.yml` の `app-tests` ジョブにある `actions/setup-node@v7` で `cache: 'npm'` および `cache-dependency-path: package-lock.json` を有効化し、毎回の依存ダウンロード時間を削減する。
+- `tests/ci/test_test_workflow_cache.py` にてキャッシュ設定が維持されていることを機械的に検証する。
